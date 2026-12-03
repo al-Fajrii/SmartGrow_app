@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">SmartGrow IoT</string>
+    <string name="title_activity_main">SmartGrow IoT</string>
+    <string name="package_name">id.smartgrow.iot</string>
+    <string name="custom_url_scheme">id.smartgrow.iot</string>
+</resources>

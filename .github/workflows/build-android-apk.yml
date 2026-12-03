@@ -1,0 +1,63 @@
+name: Build SmartGrow Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup PHP 8.2
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java 17 (Android Gradle)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Create .env from repository secrets (or defaults)
+        run: |
+          cat <<EOF > .env
+          CI_ENVIRONMENT = production
+          SUPABASE_URL = '${{ secrets.SUPABASE_URL || 'https://wkpyoywawqqgokcnegvg.supabase.co' }}'
+          SUPABASE_PUBLISHABLE_KEY = '${{ secrets.SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_9KE6wt3fLBDQF0DXHcT7Ng_CSej32eB' }}'
+          SMARTGROW_DEVICE_ID = '${{ secrets.SMARTGROW_DEVICE_ID || 'SG-LITE-001' }}'
+          SMARTGROW_DEVICE_TOKEN = '${{ secrets.SMARTGROW_DEVICE_TOKEN || 'sg-iot-token-2026-lite001' }}'
+          EOF
+
+      - name: Build Mobile Web Assets & Sync Capacitor Android
+        run: |
+          npm install
+          php scripts/build-mobile-www.php
+          if [ ! -d "android" ]; then
+            npx cap add android
+          else
+            npx cap sync android
+          fi
+
+      - name: Assemble Debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload SmartGrow APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SmartGrow-IoT-Prototype-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk

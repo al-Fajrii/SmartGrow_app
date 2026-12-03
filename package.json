@@ -1,0 +1,20 @@
+{
+  "name": "smartgrow-iot-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SmartGrow IoT Hydroponic Mobile App Wrapper (Capacitor Android + Supabase Cloud)",
+  "scripts": {
+    "build:www": "php scripts/build-mobile-www.php",
+    "android:init": "php scripts/build-mobile-www.php && npx cap add android",
+    "android:sync": "php scripts/build-mobile-www.php && npx cap sync android",
+    "android:open": "npx cap open android",
+    "apk:build": "powershell -ExecutionPolicy Bypass -File scripts/build-apk.ps1"
+  },
+  "dependencies": {
+    "@capacitor/android": "6.2.0",
+    "@capacitor/core": "6.2.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "6.2.0"
+  }
+}

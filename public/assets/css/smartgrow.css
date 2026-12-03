@@ -1,0 +1,1177 @@
+/* ==========================================================================
+   SISTEM DESAIN SMARTGROW IoT — KOMPOSISI WARNA 60 : 30 : 10 (MOBILE PRECISION)
+   ========================================================================== */
+:root {
+    /* 60% Dominant */
+    --tp-bg-outer: #e9efec;
+    --tp-bg-app: #f8f9fa;
+    --tp-surface: #ffffff;
+    --tp-surface-soft: #f4f8f5;
+
+    /* 30% Secondary */
+    --tp-forest: #112f23;
+    --tp-ink: #17251d;
+    --tp-muted: #607168;
+    --tp-border: #e1ebe4;
+
+    /* 10% Accent */
+    --tp-green: #188655;
+    --tp-green-dark: #0e6240;
+    --tp-green-soft: #e5f7ec;
+    --tp-pulse: #24a867;
+    --tp-warning: #b7791f;
+    --tp-warning-soft: #fff8e8;
+    --tp-danger: #cc513f;
+    --tp-danger-soft: #fff1ef;
+
+    --bs-success: #188655;
+    --bs-success-rgb: 24, 134, 85;
+}
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+}
+
+body {
+    background-color: var(--tp-bg-outer);
+    background-image: radial-gradient(circle at 50% 0%, #f1f6eb 0%, #e4ece7 100%);
+    color: var(--tp-ink);
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    margin: 0;
+    padding: 0;
+    min-height: 100vh;
+    min-height: 100dvh;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+}
+
+button,
+label,
+select,
+input[type="checkbox"] {
+    touch-action: manipulation;
+}
+
+button:focus:not(:focus-visible),
+.bottom-nav-item:focus:not(:focus-visible),
+.form-check-input:focus:not(:focus-visible) {
+    outline: none !important;
+    box-shadow: none !important;
+}
+
+.min-w-0 {
+    min-width: 0 !important;
+}
+
+/* --------------------------------------------------------------------------
+   CONTAINER UTAMA MOBILE-FIRST PWA & APK
+   -------------------------------------------------------------------------- */
+.pwa-shell {
+    width: 100%;
+    max-width: 480px;
+    min-height: 100vh;
+    min-height: 100dvh;
+    margin: 0 auto;
+    background-color: var(--tp-bg-app);
+    background-image: linear-gradient(180deg, #fcfdf9 0%, #f8f9fa 45%, #f3f7f4 100%);
+    box-shadow: 0 0 48px rgba(17, 47, 35, 0.12);
+    position: relative;
+    padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+    display: flex;
+    flex-direction: column;
+}
+
+.app-content-pad {
+    padding-left: 0.95rem;
+    padding-right: 0.95rem;
+}
+
+/* --------------------------------------------------------------------------
+   HEADER / NAVBAR ATAS
+   -------------------------------------------------------------------------- */
+.pwa-header {
+    position: sticky;
+    top: 0;
+    z-index: 1020;
+    background: rgba(252, 253, 249, 0.94);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--tp-border);
+    padding: calc(0.75rem + env(safe-area-inset-top, 0px)) 0.95rem 0.75rem;
+}
+
+.brand-logo-box {
+    width: 36px;
+    height: 36px;
+    border-radius: 11px;
+    background-color: var(--tp-green);
+    color: #ffffff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 6px 16px rgba(24, 134, 85, 0.24);
+    font-size: 1.08rem;
+}
+
+.brand-title {
+    font-size: 1rem;
+    font-weight: 800;
+    letter-spacing: -0.025em;
+    color: var(--tp-ink);
+    margin: 0;
+    line-height: 1.2;
+}
+
+.header-submeta {
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: var(--tp-muted);
+    line-height: 1.25;
+}
+
+/* Indikator Online / Menyinkronkan / Offline */
+.online-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.38rem;
+    background-color: var(--tp-green-soft);
+    color: var(--tp-green-dark);
+    border: 1px solid #c5ebd4;
+    padding: 0.32rem 0.72rem;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    white-space: nowrap;
+    transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+
+.online-dot {
+    width: 7px;
+    height: 7px;
+    background-color: var(--tp-pulse);
+    border-radius: 50%;
+    display: inline-block;
+    flex-shrink: 0;
+    box-shadow: 0 0 0 3px rgba(36, 168, 103, 0.22);
+    animation: pulseOnline 2.2s infinite;
+}
+
+.online-pill.is-syncing {
+    background-color: var(--tp-warning-soft);
+    color: #8c5811;
+    border-color: #f3d9a4;
+}
+
+.online-pill.is-syncing .online-dot {
+    background-color: var(--tp-warning);
+    box-shadow: 0 0 0 3px rgba(183, 121, 31, 0.2);
+}
+
+.online-pill.is-offline {
+    background-color: var(--tp-danger-soft);
+    color: #a63626;
+    border-color: #f5c2ba;
+}
+
+.online-pill.is-offline .online-dot {
+    background-color: var(--tp-danger);
+    box-shadow: 0 0 0 3px rgba(204, 81, 63, 0.2);
+    animation: none;
+}
+
+@keyframes pulseOnline {
+    0%, 100% { box-shadow: 0 0 0 2px rgba(36, 168, 103, 0.2); }
+    50% { box-shadow: 0 0 0 5px rgba(36, 168, 103, 0.32); }
+}
+
+.sync-pill-badge {
+    display: inline-flex;
+    align-items: center;
+    background-color: var(--tp-green-soft);
+    color: var(--tp-green-dark);
+    border: 1px solid #c5ebd4;
+    padding: 0.3rem 0.65rem;
+    border-radius: 999px;
+    font-size: 0.69rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.btn-back-header {
+    width: 36px;
+    height: 36px;
+    border-radius: 11px;
+    border: 1px solid var(--tp-border);
+    background-color: var(--tp-surface);
+    color: var(--tp-ink);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1rem;
+    cursor: pointer;
+    transition: transform 0.12s ease, background-color 0.15s ease;
+}
+
+.btn-back-header:active {
+    transform: scale(0.94);
+    background-color: var(--tp-green-soft);
+}
+
+/* Chip pengganti tag <code> agar serasi & tidak berwarna pink neon */
+.code-chip-dark {
+    display: inline-block;
+    padding: 0.1rem 0.45rem;
+    border-radius: 6px;
+    background: rgba(140, 224, 179, 0.16);
+    border: 1px solid rgba(140, 224, 179, 0.28);
+    color: #9ef0c0;
+    font-size: 0.62rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: none;
+    vertical-align: middle;
+}
+
+.code-chip-light {
+    display: inline-block;
+    padding: 0.08rem 0.42rem;
+    border-radius: 6px;
+    background-color: var(--tp-surface-soft);
+    border: 1px solid var(--tp-border);
+    color: var(--tp-green-dark);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.66rem;
+    font-weight: 700;
+}
+
+/* Banner Peringatan Bahaya Sensor */
+.alert-extreme-banner {
+    background-color: var(--tp-danger-soft);
+    color: #9b2c1d;
+    border: 1px solid #f4c0b8;
+    border-left: 4px solid var(--tp-danger);
+    border-radius: 14px;
+    padding: 0.72rem 0.9rem;
+    box-shadow: 0 6px 18px rgba(204, 81, 63, 0.08);
+}
+
+/* Banner Sekunder 30% Deep Forest */
+.forest-summary-bar {
+    background: linear-gradient(135deg, var(--tp-forest) 0%, #163d2d 100%);
+    color: #f6fff9;
+    border-radius: 18px;
+    padding: 0.92rem 1rem;
+    box-shadow: 0 10px 24px rgba(17, 47, 35, 0.14);
+}
+
+.forest-eyebrow {
+    font-size: 0.64rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #8ce0b3;
+    font-weight: 800;
+    margin-bottom: 0.18rem;
+}
+
+.forest-subsummary {
+    font-size: 0.68rem;
+    color: rgba(246, 255, 249, 0.84);
+    line-height: 1.4;
+}
+
+.forest-guide-note {
+    font-size: 0.71rem;
+    color: rgba(232, 250, 239, 0.82);
+    line-height: 1.38;
+    margin-top: 0.14rem;
+}
+
+.btn-hero-action {
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    background-color: #ffffff;
+    color: var(--tp-forest);
+    border-radius: 999px;
+    padding: 0.36rem 0.78rem;
+    font-size: 0.71rem;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.32rem;
+    white-space: nowrap;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14);
+    transition: transform 0.12s ease, background-color 0.15s ease;
+}
+
+.btn-hero-action:active {
+    transform: scale(0.95);
+    background-color: var(--tp-green-soft);
+}
+
+.hero-status-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.42rem;
+    margin-top: 0.68rem;
+    margin-bottom: 0.1rem;
+}
+
+.hero-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.22rem 0.6rem;
+    border-radius: 999px;
+    font-size: 0.67rem;
+    font-weight: 700;
+    line-height: 1.25;
+}
+
+.hero-chip.is-good {
+    background: rgba(36, 168, 103, 0.24);
+    border: 1px solid rgba(140, 224, 179, 0.38);
+    color: #d6ffea;
+}
+
+.hero-chip.is-warn {
+    background: rgba(245, 158, 11, 0.24);
+    border: 1px solid rgba(253, 211, 106, 0.45);
+    color: #fff0c2;
+}
+
+.hero-chip.is-neutral {
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    color: rgba(246, 255, 249, 0.92);
+}
+
+.section-heading {
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--tp-muted);
+    margin-bottom: 0.6rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.section-pill-badge {
+    display: inline-block;
+    background-color: var(--tp-green-soft);
+    color: var(--tp-green-dark);
+    border: 1px solid #c8ecd6;
+    border-radius: 999px;
+    padding: 0.18rem 0.58rem;
+    font-size: 0.64rem;
+    font-weight: 700;
+    text-transform: none;
+    letter-spacing: 0;
+    white-space: nowrap;
+}
+
+/* --------------------------------------------------------------------------
+   SECTION 1: KARTU TELEMETRI REAL-TIME (GRID CSS 2x2 PRESISI)
+   -------------------------------------------------------------------------- */
+.telemetry-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.72rem;
+}
+
+.telemetry-card {
+    background-color: var(--tp-surface);
+    border-radius: 18px !important;
+    border: 1px solid var(--tp-border) !important;
+    border-top: 3.5px solid var(--card-accent, var(--tp-green)) !important;
+    box-shadow: 0 6px 18px rgba(23, 37, 29, 0.045);
+    padding: 0.88rem;
+    min-height: 138px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-width: 0;
+}
+
+.tone-card-success {
+    --card-accent: var(--tp-green);
+    --card-soft: var(--tp-green-soft);
+    --card-text: var(--tp-green-dark);
+}
+
+.tone-card-warning {
+    --card-accent: var(--tp-warning);
+    --card-soft: var(--tp-warning-soft);
+    --card-text: #8c5811;
+}
+
+.tone-card-danger {
+    --card-accent: var(--tp-danger);
+    --card-soft: var(--tp-danger-soft);
+    --card-text: #a63626;
+}
+
+.tone-card-secondary {
+    --card-accent: #8c9c93;
+    --card-soft: #eef2f0;
+    --card-text: var(--tp-muted);
+}
+
+.telemetry-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.35rem;
+    min-width: 0;
+}
+
+.telemetry-icon-wrap {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background-color: var(--card-soft, var(--tp-green-soft));
+    color: var(--card-accent, var(--tp-green));
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.02rem;
+    flex-shrink: 0;
+}
+
+.threshold-target-pill {
+    font-size: 0.62rem;
+    font-weight: 700;
+    padding: 0.18rem 0.46rem;
+    border-radius: 999px;
+    background-color: var(--tp-surface-soft);
+    border: 1px solid var(--tp-border);
+    color: var(--tp-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: calc(100% - 38px);
+}
+
+.telemetry-card-mid {
+    margin-top: 0.52rem;
+    margin-bottom: 0.42rem;
+    min-width: 0;
+}
+
+.telemetry-label {
+    font-size: 0.68rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    color: var(--tp-muted);
+    text-transform: uppercase;
+    margin-bottom: 0.12rem;
+}
+
+.telemetry-value {
+    font-size: clamp(1.18rem, 4.8vw, 1.38rem);
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    color: var(--tp-ink);
+    line-height: 1.15;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.telemetry-unit {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--tp-muted);
+    margin-left: 0.2rem;
+}
+
+.telemetry-card-foot {
+    min-width: 0;
+}
+
+.telemetry-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.28rem;
+    max-width: 100%;
+    padding: 0.22rem 0.55rem;
+    border-radius: 999px;
+    background-color: var(--card-soft, var(--tp-surface-soft));
+    color: var(--card-text, var(--tp-green-dark));
+    font-size: 0.68rem;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+/* --------------------------------------------------------------------------
+   SECTION 2: GRAFIK HISTORIS & TABEL LOG
+   -------------------------------------------------------------------------- */
+.chart-card {
+    background-color: var(--tp-surface);
+    border-radius: 18px !important;
+    border: 1px solid var(--tp-border) !important;
+    box-shadow: 0 8px 22px rgba(23, 37, 29, 0.045);
+    padding: 1rem;
+}
+
+.chart-mode-seg {
+    display: inline-grid;
+    grid-template-columns: repeat(2, auto);
+    background-color: var(--tp-surface-soft);
+    border: 1px solid var(--tp-border);
+    border-radius: 10px;
+    padding: 2px;
+    gap: 2px;
+}
+
+.chart-seg-btn {
+    border: none;
+    background: transparent;
+    color: var(--tp-muted);
+    font-size: 0.67rem;
+    font-weight: 700;
+    padding: 0.25rem 0.55rem;
+    border-radius: 8px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.chart-seg-btn.active {
+    background-color: var(--tp-green);
+    color: #ffffff;
+    box-shadow: 0 2px 6px rgba(24, 134, 85, 0.24);
+}
+
+.chart-live-box {
+    position: relative;
+    min-height: 210px;
+    height: 210px;
+    border-radius: 14px;
+    background: linear-gradient(to bottom, rgba(24, 134, 85, 0.03), rgba(244, 248, 245, 0.45));
+    border: 1px solid var(--tp-border);
+    padding: 0.55rem 0.5rem 0.35rem;
+}
+
+.sensor-log-table {
+    font-size: 0.71rem;
+    margin-bottom: 0;
+}
+
+.sensor-log-table th,
+.sensor-log-table td {
+    white-space: nowrap;
+}
+
+.sensor-log-table th {
+    color: var(--tp-muted);
+    font-weight: 700;
+    text-transform: uppercase;
+    font-size: 0.63rem;
+    letter-spacing: 0.04em;
+    border-bottom-width: 1px;
+    background-color: var(--tp-surface-soft);
+}
+
+.history-log-column {
+    margin-top: 0.25rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--tp-border);
+}
+
+.btn-cta-control {
+    border: none;
+    border-radius: 16px;
+    background-color: var(--tp-green);
+    color: #ffffff;
+    padding: 0.9rem 1.15rem;
+    font-size: 0.84rem;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    box-shadow: 0 8px 20px rgba(24, 134, 85, 0.22);
+    cursor: pointer;
+    transition: transform 0.12s ease, background-color 0.15s ease;
+}
+
+.btn-cta-control:active {
+    transform: scale(0.985);
+    background-color: var(--tp-green-dark);
+}
+
+/* --------------------------------------------------------------------------
+   SECTION 3: LIST KONTROL AKTUATOR & SEGMENTED SWITCH AUTO | MANUAL
+   -------------------------------------------------------------------------- */
+.control-list-group {
+    border-radius: 18px;
+    overflow: hidden;
+    border: 1px solid var(--tp-border);
+    box-shadow: 0 6px 20px rgba(23, 37, 29, 0.045);
+}
+
+.control-list-group .list-group-item {
+    background-color: var(--tp-surface);
+    border-color: var(--tp-border);
+    padding: 0.88rem 0.95rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.7rem;
+    min-height: 68px;
+}
+
+.control-row-tap {
+    cursor: pointer;
+    user-select: none;
+    transition: background-color 0.12s ease;
+}
+
+.control-row-tap:active {
+    background-color: #f2f7f4;
+}
+
+.control-item-body {
+    display: flex;
+    align-items: center;
+    gap: 0.72rem;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.control-item-title {
+    font-size: 0.87rem;
+    font-weight: 800;
+    color: var(--tp-ink);
+    line-height: 1.25;
+}
+
+.control-item-action {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+}
+
+.control-item-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 11px;
+    background-color: var(--tp-surface-soft);
+    color: var(--tp-forest);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.1rem;
+    flex-shrink: 0;
+    transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.control-item-icon.is-active {
+    background-color: var(--tp-green-soft);
+    color: var(--tp-green);
+}
+
+.form-switch .form-check-input.touch-switch {
+    width: 3rem;
+    height: 1.62rem;
+    margin: 0;
+    cursor: pointer;
+    border-color: #c5d3ca;
+    transition: background-position 0.16s ease-in-out, background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.form-switch .form-check-input.touch-switch:checked {
+    background-color: var(--tp-green);
+    border-color: var(--tp-green);
+}
+
+/* Tombol Pill Otomasi (AUTO / MANUAL) — Bebas Sticky Hover Mobile */
+.btn-auto-mode {
+    background-color: #eef2f0;
+    color: var(--tp-muted);
+    border: 1px solid #d5e2d9;
+    font-size: 0.75rem;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    min-width: 96px;
+    height: 35px;
+    padding: 0 0.92rem;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.1s ease, box-shadow 0.15s ease;
+}
+
+.btn-auto-mode:active {
+    transform: scale(0.95);
+}
+
+.btn-auto-mode.active {
+    background-color: var(--tp-green);
+    color: #ffffff;
+    border-color: var(--tp-green);
+    box-shadow: 0 4px 12px rgba(24, 134, 85, 0.24);
+}
+
+/* --------------------------------------------------------------------------
+   SECTION 4: PRESET CARDS, THRESHOLD CELLS & FORM INPUT KUSTOM
+   -------------------------------------------------------------------------- */
+.preset-scroll-container {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(154px, 1fr));
+    gap: 0.65rem;
+    overflow-x: auto;
+    padding-bottom: 0.35rem;
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+}
+
+.preset-badge-card {
+    scroll-snap-align: start;
+    background-color: var(--tp-surface);
+    border: 1.5px solid var(--tp-border);
+    border-radius: 16px;
+    padding: 0.85rem 0.9rem;
+    text-align: left;
+    cursor: pointer;
+    min-height: 104px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    transition: transform 0.12s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    box-shadow: 0 4px 14px rgba(23, 37, 29, 0.04);
+}
+
+.preset-badge-card:active {
+    transform: scale(0.97);
+}
+
+.preset-badge-card.active {
+    background: linear-gradient(145deg, var(--tp-forest) 0%, #174230 100%);
+    border-color: var(--tp-green);
+    color: #ffffff;
+    box-shadow: 0 10px 22px rgba(17, 47, 35, 0.18);
+}
+
+.preset-badge-card .preset-tag {
+    font-size: 0.84rem;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    display: block;
+    margin-bottom: 0.15rem;
+}
+
+.preset-badge-card .preset-meta {
+    font-size: 0.69rem;
+    opacity: 0.86;
+    display: block;
+    line-height: 1.3;
+}
+
+/* Grid 3 Kolom Presisi di dalam Forest Summary Bar */
+.threshold-db-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.45rem;
+    margin-top: 0.65rem;
+}
+
+.threshold-db-cell {
+    background: rgba(255, 255, 255, 0.09);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 12px;
+    padding: 0.48rem 0.35rem;
+    min-height: 54px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    min-width: 0;
+}
+
+.threshold-db-cell small {
+    display: block;
+    font-size: 0.6rem;
+    color: #8ce0b3;
+    font-weight: 700;
+    text-transform: uppercase;
+    margin-bottom: 0.12rem;
+    white-space: nowrap;
+}
+
+.threshold-db-cell strong {
+    font-size: clamp(0.68rem, 2.5vw, 0.79rem);
+    color: #ffffff;
+    white-space: nowrap;
+}
+
+/* Grid 2 Kolom Presisi untuk Input Threshold Kustom */
+.custom-threshold-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem;
+}
+
+.custom-th-input {
+    height: 42px;
+    border-radius: 11px;
+    border: 1px solid var(--tp-border);
+    font-size: 16px; /* Cegah auto-zoom browser mobile */
+    font-weight: 600;
+    color: var(--tp-ink);
+    background-color: var(--tp-surface-soft);
+}
+
+.custom-th-input:focus {
+    border-color: var(--tp-green);
+    background-color: #ffffff;
+    box-shadow: 0 0 0 3px rgba(24, 134, 85, 0.14);
+}
+
+/* --------------------------------------------------------------------------
+   SECTION 5: PENGATURAN & GRID TOMBOL SIMULATOR PRESISI (RATA KIRI-KANAN)
+   -------------------------------------------------------------------------- */
+.poll-select-pill {
+    width: 108px;
+    height: 34px;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: var(--tp-green-dark);
+    border-color: #bfe6ce;
+    background-color: var(--tp-surface-soft);
+}
+
+.sim-actions-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.55rem;
+}
+
+.sim-span-full {
+    grid-column: 1 / -1;
+}
+
+.sim-btn {
+    min-height: 42px;
+    padding: 0.5rem 0.68rem;
+    border-radius: 12px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    line-height: 1.25;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.38rem;
+    text-align: center;
+    cursor: pointer;
+    user-select: none;
+    transition: transform 0.12s ease, background-color 0.15s ease, opacity 0.15s ease;
+}
+
+.sim-btn:active {
+    transform: scale(0.975);
+}
+
+.sim-btn-primary {
+    background-color: var(--tp-green);
+    border: 1.5px solid var(--tp-green);
+    color: #ffffff;
+    box-shadow: 0 4px 12px rgba(24, 134, 85, 0.2);
+}
+
+.sim-btn-outline-green {
+    background-color: #f4fbf7;
+    border: 1.5px solid var(--tp-green);
+    color: var(--tp-green-dark);
+}
+
+.sim-btn-outline-amber {
+    background-color: #fffbf2;
+    border: 1.5px solid #e09f2d;
+    color: #96600e;
+}
+
+.sim-btn-outline-red {
+    background-color: #fff7f5;
+    border: 1.5px solid #dc5b49;
+    color: #ad3727;
+}
+
+.endpoint-box-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    font-size: 0.71rem;
+    color: rgba(246, 255, 249, 0.88);
+    line-height: 1.45;
+}
+
+.endpoint-line {
+    word-break: break-all;
+}
+
+/* --------------------------------------------------------------------------
+   FIXED BOTTOM NAVIGATION BAR (4 MENU RATA TENGAH, BEBAS GARIS FOKUS HITAM)
+   -------------------------------------------------------------------------- */
+.pwa-bottom-nav {
+    position: fixed;
+    bottom: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 100%;
+    max-width: 480px;
+    z-index: 1030;
+    background: rgba(255, 255, 255, 0.97);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border-top: 1px solid var(--tp-border);
+    box-shadow: 0 -8px 24px rgba(23, 37, 29, 0.06);
+    padding: 0.42rem 0.5rem calc(0.42rem + env(safe-area-inset-bottom, 0px));
+}
+
+.bottom-nav-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.25rem;
+}
+
+.bottom-nav-item {
+    border: none;
+    outline: none;
+    background: transparent;
+    color: var(--tp-muted);
+    padding: 0.42rem 0.2rem;
+    border-radius: 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.16rem;
+    text-decoration: none;
+    cursor: pointer;
+    user-select: none;
+    transition: background-color 0.15s ease, color 0.15s ease, transform 0.1s ease;
+}
+
+.bottom-nav-item:active {
+    transform: scale(0.95);
+}
+
+.bottom-nav-item i {
+    font-size: 1.2rem;
+    line-height: 1;
+}
+
+.bottom-nav-item span {
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+}
+
+.bottom-nav-item.active {
+    color: var(--tp-green);
+    background-color: var(--tp-green-soft);
+}
+
+/* Efek Hover HANYA pada perangkat dengan kursor mouse (tidak pernah lengket di layar sentuh HP) */
+@media (hover: hover) and (pointer: fine) {
+    .btn-back-header:hover {
+        background-color: var(--tp-green-soft);
+        border-color: var(--tp-green);
+        color: var(--tp-green-dark);
+    }
+
+    .btn-cta-control:hover {
+        background-color: var(--tp-green-dark);
+    }
+
+    .sim-btn-primary:hover {
+        background-color: var(--tp-green-dark);
+        border-color: var(--tp-green-dark);
+    }
+
+    .sim-btn-outline-green:hover {
+        background-color: var(--tp-green-soft);
+    }
+
+    .sim-btn-outline-amber:hover {
+        background-color: var(--tp-warning-soft);
+    }
+
+    .sim-btn-outline-red:hover {
+        background-color: var(--tp-danger-soft);
+    }
+
+    .bottom-nav-item:hover:not(.active) {
+        background-color: var(--tp-surface-soft);
+        color: var(--tp-ink);
+    }
+}
+
+/* Layar ekstra ramping (<= 350px) */
+@media (max-width: 350px) {
+    .app-content-pad {
+        padding-left: 0.7rem;
+        padding-right: 0.7rem;
+    }
+
+    .telemetry-grid {
+        gap: 0.52rem;
+    }
+
+    .telemetry-card {
+        padding: 0.72rem;
+        min-height: 130px;
+    }
+
+    .btn-auto-mode {
+        min-width: 86px;
+        padding: 0 0.72rem;
+        font-size: 0.7rem;
+    }
+}
+
+/* Tablet (>= 768px) */
+@media (min-width: 768px) {
+    .pwa-shell {
+        max-width: 860px;
+        padding-bottom: 112px;
+    }
+
+    .app-content-pad {
+        padding-left: 1.5rem;
+        padding-right: 1.5rem;
+    }
+
+    .pwa-header {
+        padding: 1rem 1.5rem;
+    }
+
+    .telemetry-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 0.85rem;
+    }
+
+    .preset-scroll-container {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        overflow-x: visible;
+        padding-bottom: 0;
+    }
+
+    .pwa-bottom-nav {
+        max-width: 520px;
+        bottom: 16px;
+        border-radius: 20px;
+        border: 1px solid var(--tp-border);
+        box-shadow: 0 12px 32px rgba(17, 47, 35, 0.14);
+        padding: 0.5rem 0.65rem;
+    }
+}
+
+/* Desktop (>= 992px) */
+@media (min-width: 992px) {
+    .pwa-shell {
+        max-width: 1440px;
+        padding-left: 260px;
+        padding-bottom: 2.5rem;
+    }
+
+    .pwa-bottom-nav {
+        top: 0;
+        bottom: 0;
+        left: max(0px, calc(50% - 720px));
+        transform: none;
+        width: 260px;
+        max-width: 260px;
+        height: 100vh;
+        border-radius: 0;
+        border: none;
+        border-right: 1px solid var(--tp-border);
+        background: rgba(255, 255, 255, 0.98);
+        box-shadow: 4px 0 24px rgba(17, 47, 35, 0.04);
+        padding: 1.35rem 1.15rem;
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-start;
+    }
+
+    .sidebar-brand {
+        padding-bottom: 1.15rem;
+        margin-bottom: 1.15rem;
+        border-bottom: 1px solid var(--tp-border);
+    }
+
+    .sidebar-menu-label {
+        font-size: 0.68rem;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        color: var(--tp-muted);
+        margin-bottom: 0.6rem;
+        padding: 0 0.5rem;
+    }
+
+    .bottom-nav-grid {
+        display: flex;
+        flex-direction: column;
+        gap: 0.4rem;
+    }
+
+    .bottom-nav-item {
+        flex-direction: row;
+        justify-content: flex-start;
+        gap: 0.75rem;
+        padding: 0.72rem 0.95rem;
+        border-radius: 14px;
+    }
+
+    .bottom-nav-item i {
+        font-size: 1.15rem;
+    }
+
+    .bottom-nav-item span {
+        font-size: 0.86rem;
+        font-weight: 700;
+    }
+
+    .sidebar-status-card {
+        background-color: var(--tp-surface-soft);
+        border: 1px solid var(--tp-border);
+        border-radius: 14px;
+        padding: 0.85rem 0.95rem;
+    }
+
+    .pwa-header {
+        padding: 1.1rem 1.75rem;
+    }
+
+    .telemetry-card {
+        padding: 1.15rem;
+        min-height: 150px;
+    }
+
+    .chart-live-box {
+        min-height: 235px;
+        height: 235px;
+    }
+
+    .history-log-column {
+        margin-top: 0;
+        padding-top: 0;
+        border-top: none;
+        border-left: 1px solid var(--tp-border);
+        padding-left: 1.25rem;
+    }
+}
