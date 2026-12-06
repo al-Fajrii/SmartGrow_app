@@ -4,7 +4,7 @@
 <nav class="pwa-bottom-nav" aria-label="Navigasi Utama">
     <div class="sidebar-brand d-none d-lg-flex align-items-center gap-3">
         <span class="brand-logo-box">
-            <i class="bi bi-droplet-half"></i>
+            <img src="<?= base_url('assets/icons/icon-192x192.png') ?>" alt="Logo SmartGrow" class="brand-logo-img">
         </span>
         <div>
             <div class="brand-title">Smart<span class="text-success">Grow</span></div>

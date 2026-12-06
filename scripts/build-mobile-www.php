@@ -37,7 +37,7 @@ $supabaseKey = $envVars['SUPABASE_PUBLISHABLE_KEY'] ?? '';
 $deviceId    = $envVars['SMARTGROW_DEVICE_ID'] ?? 'SG-LITE-001';
 $deviceToken = $envVars['SMARTGROW_DEVICE_TOKEN'] ?? '';
 
-// 2. Fungsi bantu salin direktori rekursif
+// 2. Fungsi bantu salin direktori rekursif (mengecualikan file master mentah logo-apk.png)
 function copyDirectory(string $src, string $dst): void
 {
     if (! is_dir($dst)) {
@@ -48,7 +48,7 @@ function copyDirectory(string $src, string $dst): void
         return;
     }
     foreach ($items as $item) {
-        if ($item === '.' || $item === '..') {
+        if ($item === '.' || $item === '..' || $item === 'logo-apk.png') {
             continue;
         }
         $srcPath = $src . DIRECTORY_SEPARATOR . $item;
@@ -67,6 +67,9 @@ if (! is_dir($outDir)) {
 
 copyDirectory($publicDir . DIRECTORY_SEPARATOR . 'assets', $outDir . DIRECTORY_SEPARATOR . 'assets');
 copy($publicDir . DIRECTORY_SEPARATOR . 'manifest.json', $outDir . DIRECTORY_SEPARATOR . 'manifest.json');
+if (is_file($publicDir . DIRECTORY_SEPARATOR . 'sw.js')) {
+    copy($publicDir . DIRECTORY_SEPARATOR . 'sw.js', $outDir . DIRECTORY_SEPARATOR . 'sw.js');
+}
 
 // 3. Helper minimal pengganti fungsi global view CI4 saat kompilasi statis
 if (! function_exists('esc')) {
@@ -109,27 +112,34 @@ $defaultVars = [
     'db_online'         => true,
     'active_preset_key' => 'selada',
     'active_preset'     => [
-        'key'  => 'selada',
-        'tag'  => '[ SELADA ]',
-        'name' => 'Selada Hidroponik',
-        'desc' => 'Sistem otomatis mengatur takaran nutrisi, keasaman air, dan suhu agar selalu pas untuk tanaman Selada Anda.',
+        'key'          => 'selada',
+        'tag'          => 'Selada',
+        'name'         => 'Selada Hidroponik',
+        'harvest_days' => 32,
+        'guide'        => 'Estimasi panen 30–35 hari • Nutrisi bertahap & suhu sejuk',
+        'desc'         => 'Takaran nutrisi, keasaman pH, dan suhu air dijaga otomatis sesuai fase umur Selada.',
     ],
     'threshold' => [
         'min_ph'   => '5.50',
         'max_ph'   => '6.50',
-        'min_tds'  => 500,
-        'max_tds'  => 800,
+        'min_tds'  => 350,
+        'max_tds'  => 500,
         'min_temp' => '18.0',
         'max_temp' => '28.0',
     ],
     'controls' => [
-        'pump_on'               => true,
-        'grow_light_on'         => false,
-        'nutrient_doser_auto'   => true,
-        'ph_adjuster_auto'      => true,
-        'alert_extreme_enabled' => true,
-        'auto_cutoff_pump'      => true,
-        'poll_interval_ms'      => 5000,
+        'pump_on'                  => true,
+        'grow_light_on'            => false,
+        'grow_light_auto'          => true,
+        'light_on_hour'            => 6,
+        'light_off_hour'           => 20,
+        'nutrient_doser_auto'      => true,
+        'ph_adjuster_auto'         => true,
+        'alert_extreme_enabled'    => true,
+        'auto_cutoff_pump'         => true,
+        'poll_interval_ms'         => 5000,
+        'tank_flush_interval_days' => 14,
+        'last_tank_flush_at'       => date('Y-m-d'),
     ],
     'alerts'         => [],
     'ph_formatted'   => '0.00',
@@ -150,6 +160,7 @@ $defaultVars = [
     'water_icon'     => 'bi-hourglass-split',
     'recent_logs'    => [],
     'chart_logs'     => [],
+    'daily_logs'     => [],
 ];
 
 $berandaHtml    = renderPartialFile($viewsDir . '/menus/beranda.php', $defaultVars);
@@ -163,6 +174,7 @@ $mobileConfigJson = json_encode([
     'deviceId'     => $deviceId,
     'telemetryUrl' => '',
     'presetUrl'    => '',
+    'plantingUrl'  => '',
     'controlUrl'   => '',
     'swUrl'        => './sw.js',
     'supabaseUrl'  => $supabaseUrl,
@@ -182,6 +194,7 @@ $indexHtml = <<<HTML
     <meta name="theme-color" content="#188655">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
+    <link rel="icon" type="image/png" href="./assets/icons/icon-192x192.png">
     <link rel="apple-touch-icon" href="./assets/icons/icon-192x192.png">
 
     <link rel="preconnect" href="https://fonts.googleapis.com">

@@ -1,16 +1,40 @@
 <?php
     $ctrl = $controls ?? [
-        'alert_extreme_enabled' => true,
-        'auto_cutoff_pump'      => true,
-        'poll_interval_ms'      => 5000,
+        'alert_extreme_enabled'    => true,
+        'auto_cutoff_pump'         => true,
+        'poll_interval_ms'         => 5000,
+        'tank_flush_interval_days' => 14,
+        'last_tank_flush_at'       => date('Y-m-d'),
     ];
-    $pollMs    = (int) ($ctrl['poll_interval_ms'] ?? 5000);
-    $alertOn   = ! empty($ctrl['alert_extreme_enabled']);
-    $autoCutOn = ! empty($ctrl['auto_cutoff_pump']);
+    $pollMs      = (int) ($ctrl['poll_interval_ms'] ?? 5000);
+    $alertOn     = ! empty($ctrl['alert_extreme_enabled']);
+    $autoCutOn   = ! empty($ctrl['auto_cutoff_pump']);
+    $flushIntDay = (int) ($ctrl['tank_flush_interval_days'] ?? 14);
+
+    $tf = $tank_flush ?? [
+        'last_flush_at'    => date('Y-m-d'),
+        'today_wib'        => date('Y-m-d'),
+        'last_flush_label' => date('d M Y'),
+        'next_flush_label' => date('d M Y', strtotime('+14 days')),
+        'interval_days'    => $flushIntDay,
+        'days_since'       => 0,
+        'days_remaining'   => $flushIntDay,
+        'freshness_pct'    => 100,
+        'is_due'           => false,
+        'is_soon'          => false,
+        'tone'             => 'success',
+        'badge_label'      => 'Air Masih Segar',
+        'note_text'        => 'Kualitas larutan nutrisi masih seimbang. Ganti air tandon secara rutin agar akar selalu menyerap nutrisi secara maksimal.',
+    ];
+
+    $flushTone    = $tf['tone'] ?? 'success';
+    $flushEtaText = ! empty($tf['is_due'])
+        ? 'Waktunya Kuras!'
+        : (int) ($tf['days_remaining'] ?? 14) . ' hari lagi';
 ?>
 
 <!-- ==========================================================================
-     MENU PENGATURAN: RAMAH PELANGGAN (TANPA JARGON DATABASE / ENDPOINT API)
+     MENU PENGATURAN: RAMAH PELANGGAN + PENGINGAT KURAS AIR TANDON (FITUR 1C)
      ========================================================================== -->
 <header class="pwa-header d-flex align-items-center justify-content-between gap-2">
     <div class="d-flex align-items-center gap-2 min-w-0">
@@ -19,14 +43,14 @@
             <i class="bi bi-chevron-left fw-bold"></i>
         </button>
         <div class="min-w-0">
-            <h2 class="brand-title text-truncate">Pengaturan</h2>
+            <h2 class="brand-title text-truncate">Pengaturan &amp; Perawatan</h2>
         </div>
     </div>
 </header>
 
 <div class="app-content-pad pt-3 pb-3">
     <div class="row g-4 align-items-start">
-        <!-- KOLOM KIRI / ATAS: KEAMANAN KEBUN & PEMBARUAN DATA -->
+        <!-- KOLOM KIRI / ATAS: PERLINDUNGAN OTOMATIS & TIPS PERAWATAN ALAT -->
         <div class="col-12 col-lg-6">
             <div class="section-heading">
                 <span class="text-truncate"><i class="bi bi-shield-check me-1 text-success"></i>PERLINDUNGAN OTOMATIS</span>
@@ -40,7 +64,7 @@
                         </span>
                         <div class="min-w-0">
                             <div class="control-item-title">Peringatan Kondisi Air</div>
-                            <small class="text-muted d-block text-truncate" style="font-size: 0.72rem;">Beri tahu jika pH atau nutrisi tidak sesuai</small>
+                            <small class="text-muted d-block text-truncate" style="font-size: 0.72rem;">Beri tahu jika pH, nutrisi, atau jadwal kuras tiba</small>
                         </div>
                     </div>
                     <div class="control-item-action form-check form-switch m-0">
@@ -96,14 +120,84 @@
 
             <div class="card chart-card border-0 mb-3">
                 <ul class="list-unstyled mb-0" style="font-size: 0.76rem; color: var(--tp-muted); line-height: 1.6;">
-                    <li class="mb-2"><i class="bi bi-check2-circle text-success me-1"></i><strong>Bersihkan Sensor:</strong> Bilas ujung sensor di dalam tangki dengan air bersih setiap 2 minggu agar pembacaan tetap akurat.</li>
-                    <li><i class="bi bi-check2-circle text-success me-1"></i><strong>Cek Air Tangki:</strong> Pastikan air nutrisi selalu terisi cukup agar tanaman tidak kekeringan.</li>
+                    <li class="mb-2"><i class="bi bi-check2-circle text-success me-1"></i><strong>Bersihkan Sensor:</strong> Bilas ujung sensor di dalam tangki dengan air bersih setiap kali menguras tandon agar pembacaan tetap akurat.</li>
+                    <li><i class="bi bi-check2-circle text-success me-1"></i><strong>Cek Air Tangki:</strong> Pastikan air nutrisi selalu terisi cukup agar perakaran tanaman tidak kekeringan.</li>
                 </ul>
             </div>
         </div>
 
-        <!-- KOLOM KANAN / BAWAH: MODE DEMO / UJI COBA APLIKASI -->
+        <!-- KOLOM KANAN / BAWAH: PENGINGAT KURAS TANDON (1C) & MODE DEMO -->
         <div class="col-12 col-lg-6">
+            <!-- FITUR 1C: PENGINGAT KURAS AIR TANDON (ANTI-NUTRIENT LOCKOUT) -->
+            <div class="section-heading">
+                <span class="text-truncate"><i class="bi bi-bucket-fill me-1 text-success"></i>PENGINGAT KURAS AIR TANDON</span>
+                <span class="section-pill-badge tone-pill-<?= esc($flushTone) ?> flex-shrink-0" id="flushBadgePill">
+                    <?= esc($tf['badge_label']) ?>
+                </span>
+            </div>
+
+            <div class="card chart-card border-0 mb-4" id="cardTankFlush">
+                <div class="d-flex align-items-start justify-content-between gap-2 mb-2">
+                    <div class="min-w-0">
+                        <div class="growth-hst-headline" id="flushHeadlineText">
+                            Pemakaian Hari ke-<?= esc($tf['days_since']) ?>
+                            <span class="text-muted fw-semibold" style="font-size: 0.78rem;">dari <?= esc($tf['interval_days']) ?> hari</span>
+                        </div>
+                        <div class="growth-date-sub" id="flushDatesSub">
+                            Terakhir kuras: <?= esc($tf['last_flush_label']) ?> &bull; Jadwal kuras: <strong><?= esc($tf['next_flush_label']) ?></strong>
+                        </div>
+                    </div>
+                    <span class="flush-eta-badge tone-flush-<?= esc($flushTone) ?> flex-shrink-0" id="flushCountdownBadge">
+                        <i class="bi <?= ! empty($tf['is_due']) ? 'bi-exclamation-circle-fill' : 'bi-droplet-half' ?> me-1"></i>
+                        <span><?= esc($flushEtaText) ?></span>
+                    </span>
+                </div>
+
+                <!-- Bar Kesegaran Air Tandon -->
+                <div class="flush-freshness-track mb-2" title="Indikator kesegaran larutan nutrisi di dalam tandon">
+                    <div class="flush-freshness-fill tone-bar-<?= esc($flushTone) ?>"
+                        id="flushFreshnessBar"
+                        style="width: <?= esc(max(5, (int) $tf['freshness_pct'])) ?>%;"></div>
+                </div>
+
+                <p class="growth-stage-note mb-3" id="flushNoteText">
+                    <i class="bi bi-info-circle-fill text-success me-1"></i><?= esc($tf['note_text']) ?>
+                </p>
+
+                <!-- Pilihan Siklus Pengingat Kuras -->
+                <div class="d-flex align-items-center justify-content-between gap-2 pb-2 mb-2 border-bottom">
+                    <label for="selectFlushInterval" class="fw-bold mb-0" style="font-size: 0.76rem; color: var(--tp-ink);">
+                        Siklus Ganti Air Tandon
+                    </label>
+                    <select id="selectFlushInterval" class="form-select form-select-sm flush-interval-select"
+                        onchange="updateFlushIntervalDays(this.value)">
+                        <option value="10" <?= $flushIntDay === 10 ? 'selected' : '' ?>>Tiap 10 Hari</option>
+                        <option value="14" <?= $flushIntDay === 14 ? 'selected' : '' ?>>Tiap 14 Hari (Ideal)</option>
+                        <option value="21" <?= $flushIntDay === 21 ? 'selected' : '' ?>>Tiap 21 Hari</option>
+                        <option value="30" <?= $flushIntDay === 30 ? 'selected' : '' ?>>Tiap 30 Hari</option>
+                    </select>
+                </div>
+
+                <!-- Tanggal Terakhir Kuras & Tombol 1-Ketuk Sudah Kuras Hari Ini -->
+                <div class="growth-date-actions pt-1 border-0">
+                    <div class="growth-date-field">
+                        <label for="inputLastFlushDate" class="growth-date-label">Terakhir Kuras Tandon</label>
+                        <input type="date" id="inputLastFlushDate"
+                            class="form-control growth-date-input"
+                            value="<?= esc($tf['last_flush_at']) ?>"
+                            max="<?= esc($tf['today_wib']) ?>"
+                            onchange="updateLastFlushDateInput(this.value)">
+                    </div>
+                    <button type="button" class="sim-btn sim-btn-primary flex-shrink-0"
+                        style="height: 38px; min-height: 38px; border-radius: 11px; padding: 0 0.85rem; font-size: 0.73rem;"
+                        onclick="markTankFlushedToday()">
+                        <i class="bi bi-check2-circle"></i>
+                        <span>Sudah Kuras Hari Ini</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- MODE DEMO / SIMULASI KEBUN -->
             <div class="section-heading">
                 <span class="text-truncate"><i class="bi bi-play-circle me-1 text-success"></i>COBA SIMULASI KEBUN</span>
                 <span class="section-pill-badge flex-shrink-0" id="simStatusLabel">Mode Demo</span>

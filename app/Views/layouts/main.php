@@ -12,6 +12,7 @@
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <link rel="icon" type="image/png" href="<?= base_url('assets/icons/icon-192x192.png') ?>">
     <link rel="apple-touch-icon" href="<?= base_url('assets/icons/icon-192x192.png') ?>">
 
     <!-- Google Fonts: Inter -->
@@ -46,6 +47,7 @@
             deviceId: <?= json_encode($device_id ?? 'SG-LITE-001') ?>,
             telemetryUrl: <?= json_encode(site_url('api/telemetry')) ?>,
             presetUrl: <?= json_encode(site_url('api/preset')) ?>,
+            plantingUrl: <?= json_encode(site_url('api/planting')) ?>,
             controlUrl: <?= json_encode(site_url('api/control')) ?>,
             swUrl: <?= json_encode(base_url('sw.js')) ?>,
             supabaseUrl: <?= json_encode((string) env('SUPABASE_URL', '')) ?>,
@@ -59,8 +61,12 @@
             'device_id'         => $device_id ?? 'SG-LITE-001',
             'log_id'            => $log_id ?? 0,
             'created_at'        => $created_at ?? null,
+            'presets'           => $presets ?? [],
             'active_preset_key' => $active_preset_key ?? 'selada',
             'active_preset'     => $active_preset ?? null,
+            'growth'            => $growth ?? null,
+            'photoperiod'       => $photoperiod ?? null,
+            'tank_flush'        => $tank_flush ?? null,
             'threshold'         => $threshold ?? null,
             'controls'          => $controls ?? null,
             'alerts'            => $alerts ?? [],
@@ -83,6 +89,7 @@
             'water_tone'        => $water_tone ?? 'secondary',
             'water_icon'        => $water_icon ?? 'bi-hourglass-split',
             'chart_logs'        => $chart_logs ?? [],
+            'daily_logs'        => $daily_logs ?? [],
             'recent_logs'       => $recent_logs ?? [],
         ], JSON_UNESCAPED_UNICODE) ?>;
     </script>

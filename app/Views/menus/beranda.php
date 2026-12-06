@@ -27,19 +27,50 @@
     $wlLabelInit = ! $hasDataInit ? '-' : ($wlRaw === 'safe' ? 'Penuh' : ($wlRaw === 'low' ? 'Menipis' : ($wlRaw === 'empty' ? 'Habis' : ($water_level ?? '-'))));
 
     $pumpActive = ! empty($ctrl['pump_on']);
+    $lightAuto  = ! array_key_exists('grow_light_auto', $ctrl) || ! empty($ctrl['grow_light_auto']);
+    $lightOn    = ! empty($ctrl['grow_light_on']);
     $autoActive = ! empty($ctrl['nutrient_doser_auto']) || ! empty($ctrl['ph_adjuster_auto']);
-    $equipInitText = ($pumpActive ? 'Pompa Menyala' : 'Pompa Mati') . ' • ' . ($autoActive ? 'Otomasi Aktif' : 'Mode Manual');
+
+    $equipParts = [$pumpActive ? 'Pompa Menyala' : 'Pompa Mati'];
+    if ($lightAuto) {
+        $equipParts[] = 'Lampu Terjadwal';
+    } elseif ($lightOn) {
+        $equipParts[] = 'Lampu ON';
+    }
+    $equipParts[]  = $autoActive ? 'Otomasi Aktif' : 'Mode Manual';
+    $equipInitText = implode(' • ', $equipParts);
+
     $healthInitOk = ($alertCount === 0);
     $healthInitText = ! $hasDataInit
         ? 'Menunggu pembacaan sensor'
         : ($healthInitOk ? 'Semua Kondisi Sudah Aman' : $alertCount . ' Kondisi Perlu Dicek');
+
+    $tf = $tank_flush ?? [
+        'days_remaining' => 14,
+        'is_due'         => false,
+        'is_soon'        => false,
+        'hero_text'      => 'Kuras Tandon: 14 hari lagi',
+    ];
+    $flushWarn = ! empty($tf['is_due']) || ! empty($tf['is_soon']);
+
+    $gr = $growth ?? [
+        'hst'              => 1,
+        'harvest_days'     => 32,
+        'days_remaining'   => 31,
+        'is_harvest_ready' => false,
+        'progress_pct'     => 4,
+        'stage_label'      => 'Fase Bibit',
+    ];
+    $heroEtaText = ! empty($gr['is_harvest_ready'])
+        ? 'Siap Dipetik Hari Ini!'
+        : 'Panen ±' . (int) ($gr['days_remaining'] ?? 31) . ' hari lagi';
 ?>
 
 <!-- Header Bersih: Nama Aplikasi & Tujuan Utama + Status Koneksi -->
 <header class="pwa-header d-flex align-items-center justify-content-between gap-2">
     <div class="d-flex align-items-center gap-2 min-w-0">
         <span class="brand-logo-box flex-shrink-0">
-            <i class="bi bi-droplet-half"></i>
+            <img src="<?= base_url('assets/icons/icon-192x192.png') ?>" alt="Logo SmartGrow" class="brand-logo-img">
         </span>
         <div class="min-w-0">
             <h1 class="brand-title text-truncate">Smart<span class="text-success">Grow</span></h1>
@@ -98,9 +129,37 @@
                 <i class="bi bi-lightning-charge-fill"></i>
                 <span id="heroEquipText"><?= esc($equipInitText) ?></span>
             </span>
+            <button type="button" onclick="openTankFlushPanel()"
+                class="hero-chip hero-chip-btn <?= $flushWarn ? 'is-warn' : 'is-neutral' ?>"
+                id="heroFlushChip" title="Lihat jadwal kuras air tandon">
+                <i class="bi <?= $flushWarn ? 'bi-exclamation-circle-fill' : 'bi-droplet-half' ?>"
+                    id="heroFlushIcon"></i>
+                <span id="heroFlushText"><?= esc($tf['hero_text'] ?? 'Kuras Tandon: 14 hari lagi') ?></span>
+            </button>
         </div>
 
-        <!-- 3 Kotak Target Ideal Tanaman -->
+        <!-- Bar Progres Umur Tanam (HST) & Hitung Mundur Panen -->
+        <div class="hero-growth-box">
+            <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
+                <span class="hero-growth-label text-truncate">
+                    <i class="bi bi-calendar2-check-fill me-1"></i>
+                    <span id="heroHstText">Hari ke-<?= esc($gr['hst']) ?> dari <?= esc($gr['harvest_days']) ?></span>
+                    &bull;
+                    <strong id="heroStageBadge"><?= esc($gr['stage_label']) ?></strong>
+                </span>
+                <span class="hero-harvest-eta flex-shrink-0 <?= ! empty($gr['is_harvest_ready']) ? 'is-ready' : '' ?>"
+                    id="heroHarvestCountdown">
+                    <?= esc($heroEtaText) ?>
+                </span>
+            </div>
+            <div class="hero-growth-track" role="progressbar"
+                aria-valuenow="<?= esc($gr['progress_pct']) ?>" aria-valuemin="0" aria-valuemax="100">
+                <div class="hero-growth-fill" id="heroGrowthFill"
+                    style="width: <?= esc($gr['progress_pct']) ?>%;"></div>
+            </div>
+        </div>
+
+        <!-- 3 Kotak Target Ideal Tanaman Sesuai Fase Umur -->
         <div class="threshold-db-grid">
             <div class="threshold-db-cell">
                 <small>Target pH</small>

@@ -9,13 +9,17 @@ $routes->get('/', 'Home::index');
 $routes->get('api/telemetry', 'Home::telemetry');
 $routes->post('api/telemetry', 'Home::ingestTelemetry');
 
-// Endpoint Preset Tanaman & Custom Threshold (device_thresholds)
+// Endpoint Preset Tanaman Teruji Riset & Kalender Umur Tanam (HST)
 $routes->match(['GET', 'POST'], 'api/preset', 'Home::applyPreset');
+$routes->post('api/planting', 'Home::updatePlanting');
 
 // Endpoint Kontrol Aktuator & Pengaturan Proteksi (device_controls)
 $routes->post('api/control', 'Home::updateControl');
 
 // Preflight CORS untuk Mobile App (Capacitor) & IoT
 $routes->options('api/(:any)', static function () {
+    return service('response')->setStatusCode(204);
+});
+$routes->options('api/(:segment)/(:segment)', static function () {
     return service('response')->setStatusCode(204);
 });

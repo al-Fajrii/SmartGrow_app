@@ -159,6 +159,27 @@ class SupabaseClient
     }
 
     /**
+     * PATCH (Update) baris berdasarkan filter query PostgREST.
+     *
+     * @param array<string, string> $filters
+     * @param array<string, mixed>  $payload
+     */
+    public function patch(string $table, array $filters, array $payload): ?object
+    {
+        $qs       = http_build_query($filters);
+        $endpoint = '/rest/v1/' . rawurlencode($table) . ($qs !== '' ? '?' . $qs : '');
+        $decoded  = $this->request('PATCH', $endpoint, $payload, [
+            'Prefer: return=representation',
+        ]);
+
+        if (is_array($decoded) && isset($decoded[0]) && is_array($decoded[0])) {
+            return (object) $decoded[0];
+        }
+
+        return null;
+    }
+
+    /**
      * Eksekusi HTTP cURL ke Supabase PostgREST dengan reuse koneksi TLS & paksa IPv4.
      *
      * @param array<string, mixed>|null $body

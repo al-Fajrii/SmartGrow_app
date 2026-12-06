@@ -1,22 +1,39 @@
 <!-- ==========================================================================
-     MENU RIWAYAT: GRAFIK PERKEMBANGAN AIR & CATATAN TERAKHIR
+     MENU RIWAYAT: PILIHAN GRAFIK 24 JAM & 1 BULAN + TABEL RINGKASAN DINAMIS
      ========================================================================== -->
 <div class="app-content-pad pb-3">
     <div id="section-riwayat" class="card chart-card border-0 mb-3">
         <div class="row g-4 align-items-stretch">
-            <!-- Grafik Perkembangan Air -->
+            <!-- Grafik Perkembangan Air (24 Jam & 1 Bulan) -->
             <div class="col-12 col-lg-7 d-flex flex-column">
                 <div class="d-flex align-items-start justify-content-between gap-2 mb-2">
                     <div class="min-w-0">
-                        <h2 class="h6 fw-extrabold mb-0" style="font-size: 0.84rem; font-weight: 800; letter-spacing: 0.02em;">
+                        <h2 class="h6 fw-extrabold mb-0" style="font-size: 0.85rem; font-weight: 800; letter-spacing: 0.02em;">
                             GRAFIK PERKEMBANGAN AIR
                         </h2>
-                        <small class="text-muted d-block text-truncate" style="font-size: 0.71rem;" id="lastTimestampLabel">
-                            Diperbarui: <?= esc($created_at ? substr((string) $created_at, 11, 5) . ' WIB' : 'Menunggu data...') ?>
+                        <small class="text-muted d-block" style="font-size: 0.7rem; line-height: 1.35;" id="chartRangeInfoLabel">
+                            Riwayat 24 jam terakhir (diringkas otomatis ke bulanan)
                         </small>
                     </div>
+                    <small class="text-muted flex-shrink-0 fw-semibold" style="font-size: 0.68rem;" id="lastTimestampLabel">
+                        <?= esc($created_at ? substr((string) $created_at, 11, 5) . ' WIB' : '') ?>
+                    </small>
+                </div>
 
-                    <div class="chart-mode-seg flex-shrink-0" role="group" aria-label="Mode Grafik">
+                <!-- Baris Filter Ganda yang Rapi: Rentang Waktu (24 Jam | 1 Bulan) & Parameter (pH & Suhu | Nutrisi) -->
+                <div class="chart-toolbar-row mb-2">
+                    <div class="chart-mode-seg" role="group" aria-label="Rentang Waktu Grafik">
+                        <button type="button" class="chart-seg-btn active" id="btnRange24h"
+                            onclick="setChartTimeRange('24h')">
+                            24 Jam
+                        </button>
+                        <button type="button" class="chart-seg-btn" id="btnRange30d"
+                            onclick="setChartTimeRange('30d')">
+                            1 Bulan
+                        </button>
+                    </div>
+
+                    <div class="chart-mode-seg" role="group" aria-label="Parameter Grafik">
                         <button type="button" class="chart-seg-btn active" id="btnChartModeEnv"
                             onclick="setChartMetricMode('env')">
                             pH &amp; Suhu
@@ -33,19 +50,19 @@
                 </div>
             </div>
 
-            <!-- Tabel Catatan Terakhir (Tanpa Kolom ID Database) -->
+            <!-- Tabel Catatan Dinamis (Mengikuti Pilihan 24 Jam atau 1 Bulan) -->
             <div class="col-12 col-lg-5">
                 <div class="history-log-column h-100 d-flex flex-column">
                     <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
-                        <span class="fw-bold text-truncate" style="font-size: 0.75rem; color: var(--tp-ink);">
-                            <i class="bi bi-clock-history text-success me-1"></i>Catatan Terakhir
+                        <span class="fw-bold text-truncate" style="font-size: 0.75rem; color: var(--tp-ink);" id="historyTableTitle">
+                            <i class="bi bi-clock-history text-success me-1"></i>Catatan 24 Jam Terakhir
                         </span>
                     </div>
                     <div class="table-responsive rounded-3 border flex-grow-1">
                         <table class="table table-sm table-hover align-middle sensor-log-table">
                             <thead>
                                 <tr>
-                                    <th class="ps-2">Waktu</th>
+                                    <th class="ps-2" id="historyColTimeHeader">Jam</th>
                                     <th>pH</th>
                                     <th>Nutrisi</th>
                                     <th>Suhu</th>

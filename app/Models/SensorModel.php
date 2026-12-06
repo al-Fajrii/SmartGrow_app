@@ -100,6 +100,39 @@ class SensorModel extends Model
     }
 
     /**
+     * Ambil riwayat ringkasan harian untuk grafik 1 Bulan (30 hari terakhir, urut kronologis naik).
+     *
+     * @return list<object>
+     */
+    public function getDailyHistoryLogs(string $deviceId, int $days = 30): array
+    {
+        if (SupabaseClient::canUseDirectDatabase()) {
+            try {
+                $rows = $this->db->table('sensor_daily_logs')
+                    ->where('device_id', $deviceId)
+                    ->orderBy('log_date', 'DESC')
+                    ->limit($days)
+                    ->get()
+                    ->getResultObject();
+
+                return array_reverse($rows);
+            } catch (\Throwable $e) {
+                return [];
+            }
+        }
+
+        $client = new SupabaseClient();
+        $rows   = $client->select('sensor_daily_logs', [
+            'device_id' => 'eq.' . $deviceId,
+            'select'    => 'id,device_id,log_date,avg_ph,min_ph,max_ph,avg_tds,avg_temp,water_level,sample_count,updated_at',
+            'order'     => 'log_date.desc',
+            'limit'     => $days,
+        ]);
+
+        return array_reverse($rows);
+    }
+
+    /**
      * Simpan pembacaan sensor baru dari mikrokontroler ESP32 / simulator.
      *
      * @param array<string, mixed> $values

@@ -104,16 +104,24 @@ button:focus:not(:focus-visible),
 }
 
 .brand-logo-box {
-    width: 36px;
-    height: 36px;
+    width: 38px;
+    height: 38px;
     border-radius: 11px;
-    background-color: var(--tp-green);
-    color: #ffffff;
+    background-color: #ffffff;
+    border: 1px solid #d7e6dc;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    box-shadow: 0 6px 16px rgba(24, 134, 85, 0.24);
-    font-size: 1.08rem;
+    overflow: hidden;
+    padding: 2px;
+    box-shadow: 0 4px 12px rgba(17, 47, 35, 0.09);
+}
+
+.brand-logo-img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
 }
 
 .brand-title {
@@ -348,6 +356,69 @@ button:focus:not(:focus-visible),
     color: rgba(246, 255, 249, 0.92);
 }
 
+.hero-chip-btn {
+    cursor: pointer;
+    text-align: left;
+    transition: transform 0.12s ease, opacity 0.15s ease;
+}
+
+.hero-chip-btn:active {
+    transform: scale(0.96);
+}
+
+/* Strip Progres Umur Tanam (HST) & Estimasi Panen di Hero Beranda */
+.hero-growth-box {
+    margin-top: 0.72rem;
+    padding: 0.62rem 0.75rem;
+    border-radius: 13px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(140, 224, 179, 0.22);
+}
+
+.hero-growth-label {
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: rgba(246, 255, 249, 0.94);
+    line-height: 1.25;
+}
+
+.hero-growth-label strong {
+    color: #9ef0c0;
+    font-weight: 800;
+}
+
+.hero-harvest-eta {
+    font-size: 0.66rem;
+    font-weight: 800;
+    padding: 0.16rem 0.54rem;
+    border-radius: 999px;
+    background: rgba(140, 224, 179, 0.18);
+    border: 1px solid rgba(140, 224, 179, 0.34);
+    color: #d6ffea;
+}
+
+.hero-harvest-eta.is-ready {
+    background: #24a867;
+    border-color: #6ce8a8;
+    color: #ffffff;
+}
+
+.hero-growth-track {
+    width: 100%;
+    height: 7px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.14);
+    overflow: hidden;
+    margin-top: 0.35rem;
+}
+
+.hero-growth-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #34d399 0%, #8ce0b3 100%);
+    transition: width 0.35s ease;
+}
+
 .section-heading {
     font-size: 0.72rem;
     font-weight: 800;
@@ -517,6 +588,14 @@ button:focus:not(:focus-visible),
     border: 1px solid var(--tp-border) !important;
     box-shadow: 0 8px 22px rgba(23, 37, 29, 0.045);
     padding: 1rem;
+}
+
+.chart-toolbar-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.45rem;
 }
 
 .chart-mode-seg {
@@ -723,59 +802,392 @@ button:focus:not(:focus-visible),
     box-shadow: 0 4px 12px rgba(24, 134, 85, 0.24);
 }
 
-/* --------------------------------------------------------------------------
-   SECTION 4: PRESET CARDS, THRESHOLD CELLS & FORM INPUT KUSTOM
-   -------------------------------------------------------------------------- */
-.preset-scroll-container {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(154px, 1fr));
-    gap: 0.65rem;
-    overflow-x: auto;
-    padding-bottom: 0.35rem;
-    scroll-snap-type: x mandatory;
-    -webkit-overflow-scrolling: touch;
+/* Baris Lampu Tanam (AUTO / MANUAL + Jadwal Mulai Menyala & Istirahat di Paling Bawah) */
+.control-list-group .list-group-item.light-schedule-item {
+    background-color: var(--tp-surface);
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.68rem;
+    padding: 0.88rem 0.95rem 0.95rem;
 }
 
-.preset-badge-card {
-    scroll-snap-align: start;
-    background-color: var(--tp-surface);
-    border: 1.5px solid var(--tp-border);
-    border-radius: 16px;
-    padding: 0.85rem 0.9rem;
-    text-align: left;
-    cursor: pointer;
-    min-height: 104px;
+.light-hours-wrap {
+    background-color: #f6faf7;
+    border: 1px solid var(--tp-border);
+    border-radius: 13px;
+    padding: 0.62rem 0.72rem 0.56rem;
+    transition: opacity 0.18s ease;
+}
+
+.light-hours-wrap.is-manual-dim {
+    opacity: 0.58;
+}
+
+.light-cycle-caption {
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: var(--tp-muted);
+    margin-top: 0.42rem;
+    line-height: 1.3;
+}
+
+.light-hours-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.55rem;
+}
+
+.light-hour-box {
+    min-width: 0;
+}
+
+.light-hour-label {
+    display: block;
+    font-size: 0.63rem;
+    font-weight: 700;
+    color: var(--tp-muted);
+    margin-bottom: 0.18rem;
+}
+
+.light-hour-select {
+    height: 35px;
+    border-radius: 10px;
+    border: 1px solid var(--tp-border);
+    background-color: #ffffff;
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: var(--tp-ink);
+}
+
+.light-hour-select:focus {
+    border-color: var(--tp-green);
+    box-shadow: 0 0 0 3px rgba(24, 134, 85, 0.14);
+}
+
+/* --------------------------------------------------------------------------
+   SECTION 4: KATALOG PRESET TANAMAN TERUJI RISET (RAMAH RUMAH TANGGA)
+   -------------------------------------------------------------------------- */
+.preset-catalog-list {
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
-    transition: transform 0.12s ease, border-color 0.18s ease, box-shadow 0.18s ease;
-    box-shadow: 0 4px 14px rgba(23, 37, 29, 0.04);
+    gap: 0.68rem;
 }
 
-.preset-badge-card:active {
-    transform: scale(0.97);
+.preset-choice-card {
+    width: 100%;
+    background-color: var(--tp-surface);
+    border: 1.5px solid var(--tp-border);
+    border-radius: 18px;
+    padding: 0.92rem 1rem;
+    text-align: left;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    user-select: none;
+    min-width: 0;
+    box-shadow: 0 5px 16px rgba(23, 37, 29, 0.04);
+    transition: transform 0.12s ease, border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
 }
 
-.preset-badge-card.active {
+.preset-choice-card:active {
+    transform: scale(0.985);
+}
+
+.preset-choice-card.active {
     background: linear-gradient(145deg, var(--tp-forest) 0%, #174230 100%);
     border-color: var(--tp-green);
     color: #ffffff;
-    box-shadow: 0 10px 22px rgba(17, 47, 35, 0.18);
+    box-shadow: 0 10px 24px rgba(17, 47, 35, 0.18);
 }
 
-.preset-badge-card .preset-tag {
-    font-size: 0.84rem;
+.preset-choice-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 13px;
+    background-color: var(--tp-green-soft);
+    color: var(--tp-green);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.22rem;
+    flex-shrink: 0;
+    transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.preset-choice-card.active .preset-choice-icon {
+    background-color: rgba(140, 224, 179, 0.18);
+    border: 1px solid rgba(140, 224, 179, 0.3);
+    color: #9ef0c0;
+}
+
+.preset-choice-body {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.14rem;
+}
+
+.preset-choice-title {
+    font-size: 0.88rem;
     font-weight: 800;
-    letter-spacing: 0.03em;
-    display: block;
-    margin-bottom: 0.15rem;
+    color: var(--tp-ink);
+    line-height: 1.25;
 }
 
-.preset-badge-card .preset-meta {
-    font-size: 0.69rem;
-    opacity: 0.86;
-    display: block;
+.preset-choice-card.active .preset-choice-title {
+    color: #ffffff;
+}
+
+.preset-choice-guide {
+    font-size: 0.72rem;
+    font-weight: 500;
+    color: var(--tp-muted);
+    line-height: 1.35;
+}
+
+.preset-choice-card.active .preset-choice-guide {
+    color: rgba(246, 255, 249, 0.86);
+}
+
+.preset-choice-meta {
+    font-size: 0.67rem;
+    font-weight: 700;
+    color: var(--tp-green-dark);
     line-height: 1.3;
+    margin-top: 0.12rem;
+}
+
+.preset-choice-card.active .preset-choice-meta {
+    color: #9ef0c0;
+}
+
+.preset-choice-status {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.28rem;
+    padding: 0.3rem 0.72rem;
+    border-radius: 999px;
+    font-size: 0.68rem;
+    font-weight: 700;
+    background-color: var(--tp-surface-soft);
+    border: 1px solid var(--tp-border);
+    color: var(--tp-muted);
+    white-space: nowrap;
+}
+
+.preset-choice-status.is-active {
+    background-color: var(--tp-green);
+    border-color: var(--tp-green);
+    color: #ffffff;
+    box-shadow: 0 3px 10px rgba(24, 134, 85, 0.3);
+}
+
+.preset-research-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.72rem;
+    background-color: var(--tp-surface-soft);
+    border: 1px solid #d2e7da;
+    border-radius: 16px;
+    padding: 0.88rem 0.98rem;
+}
+
+/* Kartu Kalender Umur Tanam (HST) & Pilihan 3 Fase Pertumbuhan */
+.growth-hst-headline {
+    font-size: 1.02rem;
+    font-weight: 800;
+    color: var(--tp-ink);
+    line-height: 1.22;
+}
+
+.growth-date-sub {
+    font-size: 0.71rem;
+    color: var(--tp-muted);
+    margin-top: 0.15rem;
+    line-height: 1.38;
+}
+
+.growth-eta-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.28rem 0.65rem;
+    border-radius: 999px;
+    font-size: 0.68rem;
+    font-weight: 800;
+    background-color: var(--tp-green-soft);
+    border: 1px solid #bfe6ce;
+    color: var(--tp-green-dark);
+    white-space: nowrap;
+}
+
+.growth-eta-badge.is-ready {
+    background-color: var(--tp-green);
+    border-color: var(--tp-green);
+    color: #ffffff;
+    box-shadow: 0 4px 12px rgba(24, 134, 85, 0.25);
+}
+
+.growth-card-track {
+    width: 100%;
+    height: 8px;
+    border-radius: 999px;
+    background-color: #e6efe9;
+    overflow: hidden;
+}
+
+.growth-card-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--tp-green) 0%, #24a867 100%);
+    transition: width 0.35s ease;
+}
+
+.growth-stage-note {
+    font-size: 0.72rem;
+    color: var(--tp-muted);
+    line-height: 1.42;
+}
+
+.growth-subcaption {
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: var(--tp-muted);
+}
+
+.growth-stages-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem;
+}
+
+.growth-stage-step {
+    background-color: var(--tp-surface-soft);
+    border: 1.5px solid var(--tp-border);
+    border-radius: 13px;
+    padding: 0.58rem 0.42rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: 0.12rem;
+    cursor: pointer;
+    user-select: none;
+    min-width: 0;
+    transition: transform 0.12s ease, border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.growth-stage-step:active {
+    transform: scale(0.96);
+}
+
+.growth-stage-step.active {
+    background: linear-gradient(145deg, var(--tp-forest) 0%, #174230 100%);
+    border-color: var(--tp-green);
+    color: #ffffff;
+    box-shadow: 0 6px 16px rgba(17, 47, 35, 0.16);
+}
+
+.stage-step-num {
+    font-size: 0.73rem;
+    font-weight: 800;
+    color: var(--tp-ink);
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+}
+
+.growth-stage-step.active .stage-step-num {
+    color: #ffffff;
+}
+
+.stage-step-days {
+    font-size: 0.62rem;
+    font-weight: 600;
+    color: var(--tp-muted);
+    white-space: nowrap;
+}
+
+.growth-stage-step.active .stage-step-days {
+    color: rgba(246, 255, 249, 0.84);
+}
+
+.stage-step-ppm {
+    font-size: 0.63rem;
+    font-weight: 700;
+    color: var(--tp-green-dark);
+    white-space: nowrap;
+}
+
+.growth-stage-step.active .stage-step-ppm {
+    color: #9ef0c0;
+}
+
+.growth-date-actions {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 0.6rem;
+    padding-top: 0.7rem;
+    border-top: 1px solid var(--tp-border);
+}
+
+.growth-date-field {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.growth-date-label {
+    display: block;
+    font-size: 0.65rem;
+    font-weight: 700;
+    color: var(--tp-muted);
+    margin-bottom: 0.22rem;
+}
+
+.growth-date-input {
+    height: 38px;
+    border-radius: 11px;
+    border: 1px solid var(--tp-border);
+    background-color: var(--tp-surface-soft);
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: var(--tp-ink);
+    padding: 0.35rem 0.6rem;
+}
+
+.growth-date-input:focus {
+    border-color: var(--tp-green);
+    background-color: #ffffff;
+    box-shadow: 0 0 0 3px rgba(24, 134, 85, 0.14);
+}
+
+.btn-reset-planting {
+    height: 38px;
+    padding: 0 0.82rem;
+    border-radius: 11px;
+    border: 1.5px solid var(--tp-green);
+    background-color: #f4fbf7;
+    color: var(--tp-green-dark);
+    font-size: 0.73rem;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    white-space: nowrap;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: transform 0.12s ease, background-color 0.15s ease;
+}
+
+.btn-reset-planting:active {
+    transform: scale(0.96);
 }
 
 /* Grid 3 Kolom Presisi di dalam Forest Summary Bar */
@@ -816,29 +1228,6 @@ button:focus:not(:focus-visible),
     white-space: nowrap;
 }
 
-/* Grid 2 Kolom Presisi untuk Input Threshold Kustom */
-.custom-threshold-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.65rem;
-}
-
-.custom-th-input {
-    height: 42px;
-    border-radius: 11px;
-    border: 1px solid var(--tp-border);
-    font-size: 16px; /* Cegah auto-zoom browser mobile */
-    font-weight: 600;
-    color: var(--tp-ink);
-    background-color: var(--tp-surface-soft);
-}
-
-.custom-th-input:focus {
-    border-color: var(--tp-green);
-    background-color: #ffffff;
-    box-shadow: 0 0 0 3px rgba(24, 134, 85, 0.14);
-}
-
 /* --------------------------------------------------------------------------
    SECTION 5: PENGATURAN & GRID TOMBOL SIMULATOR PRESISI (RATA KIRI-KANAN)
    -------------------------------------------------------------------------- */
@@ -847,6 +1236,79 @@ button:focus:not(:focus-visible),
     height: 34px;
     border-radius: 999px;
     font-size: 0.74rem;
+    font-weight: 700;
+    color: var(--tp-green-dark);
+    border-color: #bfe6ce;
+    background-color: var(--tp-surface-soft);
+}
+
+/* Pengingat Kuras Air Tandon (Fitur 1C) */
+.section-pill-badge.tone-pill-warning {
+    background-color: var(--tp-warning-soft);
+    color: #8c5811;
+    border-color: #f3d9a4;
+}
+
+.section-pill-badge.tone-pill-danger {
+    background-color: var(--tp-danger-soft);
+    color: #a63626;
+    border-color: #f5c2ba;
+}
+
+.flush-eta-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.28rem 0.65rem;
+    border-radius: 999px;
+    font-size: 0.68rem;
+    font-weight: 800;
+    white-space: nowrap;
+    background-color: var(--tp-green-soft);
+    border: 1px solid #bfe6ce;
+    color: var(--tp-green-dark);
+}
+
+.flush-eta-badge.tone-flush-warning {
+    background-color: var(--tp-warning-soft);
+    border-color: #f3d9a4;
+    color: #8c5811;
+}
+
+.flush-eta-badge.tone-flush-danger {
+    background-color: var(--tp-danger);
+    border-color: var(--tp-danger);
+    color: #ffffff;
+    box-shadow: 0 4px 12px rgba(204, 81, 63, 0.25);
+}
+
+.flush-freshness-track {
+    width: 100%;
+    height: 8px;
+    border-radius: 999px;
+    background-color: #e6efe9;
+    overflow: hidden;
+}
+
+.flush-freshness-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--tp-green) 0%, #24a867 100%);
+    transition: width 0.35s ease, background 0.3s ease;
+}
+
+.flush-freshness-fill.tone-bar-warning {
+    background: linear-gradient(90deg, #d97706 0%, #f59e0b 100%);
+}
+
+.flush-freshness-fill.tone-bar-danger {
+    background: linear-gradient(90deg, #cc513f 0%, #ef4444 100%);
+}
+
+.flush-interval-select {
+    width: 158px;
+    height: 34px;
+    border-radius: 999px;
+    font-size: 0.72rem;
     font-weight: 700;
     color: var(--tp-green-dark);
     border-color: #bfe6ce;
@@ -1019,6 +1481,21 @@ button:focus:not(:focus-visible),
         background-color: var(--tp-surface-soft);
         color: var(--tp-ink);
     }
+
+    .preset-choice-card:hover:not(.active) {
+        border-color: #9bd4b4;
+        background-color: #f9fcfa;
+        box-shadow: 0 8px 20px rgba(24, 134, 85, 0.08);
+    }
+
+    .growth-stage-step:hover:not(.active) {
+        border-color: #9bd4b4;
+        background-color: #f2f9f5;
+    }
+
+    .btn-reset-planting:hover {
+        background-color: var(--tp-green-soft);
+    }
 }
 
 /* Layar ekstra ramping (<= 350px) */
@@ -1042,6 +1519,11 @@ button:focus:not(:focus-visible),
         padding: 0 0.72rem;
         font-size: 0.7rem;
     }
+
+    .growth-date-actions {
+        flex-direction: column;
+        align-items: stretch;
+    }
 }
 
 /* Tablet (>= 768px) */
@@ -1063,12 +1545,6 @@ button:focus:not(:focus-visible),
     .telemetry-grid {
         grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: 0.85rem;
-    }
-
-    .preset-scroll-container {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        overflow-x: visible;
-        padding-bottom: 0;
     }
 
     .pwa-bottom-nav {

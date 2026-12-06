@@ -1,49 +1,84 @@
 /**
- * SMARTGROW v2.2 — Script Modular Ramah Pelanggan (Web, PWA & Mobile APK)
- * Menggunakan bahasa yang mudah dipahami pengguna awam, koneksi cepat 1-RPC,
- * serta sakelar otomasi instan tanpa lag atau gangguan Offline sesaat.
+ * SMARTGROW v2.5 — Script Modular Ramah Rumah Tangga (Web, PWA & Mobile APK)
+ * Mendukung Otomasi Fase Umur Tanam (HST) & Hitung Mundur Panen, Preset Teruji Riset,
+ * grafik riwayat 24 Jam & 1 Bulan, serta sakelar otomasi instan dengan fallback Cloud Supabase.
  */
 
-const PLANT_PRESETS = {
+const BUILTIN_PRESETS = {
     selada: {
         key: 'selada',
         tag: 'Selada',
         name: 'Selada Hidroponik',
-        guide: 'Estimasi panen 30–35 hari • Nutrisi ringan & suhu sejuk',
+        guide: 'Estimasi panen 30–35 hari • Nutrisi bertahap & suhu sejuk',
         min_ph: 5.50,
         max_ph: 6.50,
         min_tds: 500,
         max_tds: 800,
         min_temp: 18.00,
         max_temp: 28.00,
-        desc: 'Sistem otomatis mengatur takaran nutrisi, keasaman air, dan suhu agar selalu pas untuk tanaman Selada Anda.'
-    },
-    stroberi: {
-        key: 'stroberi',
-        tag: 'Stroberi',
-        name: 'Stroberi Hidroponik',
-        guide: 'Estimasi panen 60–75 hari • Nutrisi tinggi & air sejuk',
-        min_ph: 5.50,
-        max_ph: 6.20,
-        min_tds: 1200,
-        max_tds: 1500,
-        min_temp: 16.00,
-        max_temp: 25.00,
-        desc: 'Sistem otomatis mengatur takaran nutrisi, keasaman air, dan suhu agar selalu pas untuk tanaman Stroberi Anda.'
+        harvest_days: 32,
+        is_builtin: true,
+        desc: 'Takaran nutrisi, keasaman pH, dan suhu air dijaga otomatis sesuai fase umur Selada.',
+        stages: [
+            { key: 'bibit', day_start: 1, day_end: 10, label: 'Fase Bibit', short_desc: 'Nutrisi lembut agar akar baru cepat beradaptasi', min_tds: 350, max_tds: 500 },
+            { key: 'remaja', day_start: 11, day_end: 21, label: 'Fase Remaja', short_desc: 'Pertumbuhan helai daun hijau mulai pesat', min_tds: 500, max_tds: 650 },
+            { key: 'dewasa', day_start: 22, day_end: 32, label: 'Fase Dewasa', short_desc: 'Pemadatan daun renyah menjelang panen', min_tds: 650, max_tds: 800 }
+        ]
     },
     pakcoy: {
         key: 'pakcoy',
         tag: 'Pakcoy',
         name: 'Pakcoy Hidroponik',
-        guide: 'Estimasi panen 25–30 hari • Pertumbuhan daun cepat',
+        guide: 'Estimasi panen 25–30 hari • Pertumbuhan daun cepat & renyah',
         min_ph: 6.00,
         max_ph: 6.80,
         min_tds: 1000,
         max_tds: 1400,
         min_temp: 18.00,
         max_temp: 28.00,
-        desc: 'Sistem otomatis mengatur takaran nutrisi, keasaman air, dan suhu agar selalu pas untuk tanaman Pakcoy Anda.'
+        harvest_days: 28,
+        is_builtin: true,
+        desc: 'Takaran nutrisi, keasaman pH, dan suhu air dijaga otomatis sesuai fase umur Pakcoy.',
+        stages: [
+            { key: 'bibit', day_start: 1, day_end: 8, label: 'Fase Bibit', short_desc: 'Nutrisi awal agar akar bibit muda tidak stres', min_tds: 500, max_tds: 750 },
+            { key: 'remaja', day_start: 9, day_end: 18, label: 'Fase Remaja', short_desc: 'Pembentukan batang & daun hijau segar', min_tds: 800, max_tds: 1100 },
+            { key: 'dewasa', day_start: 19, day_end: 28, label: 'Fase Dewasa', short_desc: 'Penebalan bonggol renyah siap dipanen', min_tds: 1050, max_tds: 1400 }
+        ]
+    },
+    stroberi: {
+        key: 'stroberi',
+        tag: 'Stroberi',
+        name: 'Stroberi Hidroponik',
+        guide: 'Estimasi panen 60–75 hari • Nutrisi bertahap hingga berbuah',
+        min_ph: 5.50,
+        max_ph: 6.20,
+        min_tds: 1200,
+        max_tds: 1500,
+        min_temp: 16.00,
+        max_temp: 25.00,
+        harvest_days: 65,
+        is_builtin: true,
+        desc: 'Takaran nutrisi, keasaman pH, dan suhu air dijaga otomatis sesuai fase umur Stroberi.',
+        stages: [
+            { key: 'bibit', day_start: 1, day_end: 18, label: 'Fase Bibit', short_desc: 'Penguatan akar & tunas daun awal', min_tds: 600, max_tds: 900 },
+            { key: 'remaja', day_start: 19, day_end: 42, label: 'Fase Berbunga', short_desc: 'Pertumbuhan tajuk rimbun & muncul bunga', min_tds: 900, max_tds: 1200 },
+            { key: 'dewasa', day_start: 43, day_end: 65, label: 'Fase Berbuah', short_desc: 'Pembesaran & pemanisan buah stroberi', min_tds: 1200, max_tds: 1500 }
+        ]
     }
+};
+
+let dynamicPresets = { ...BUILTIN_PRESETS };
+let currentActivePresetKey = 'selada';
+let currentPlantedAt = null;
+let currentGrowthStageAuto = true;
+let lastAutoSyncedStageSig = '';
+let latestActiveThreshold = {
+    min_ph: 5.50,
+    max_ph: 6.50,
+    min_tds: 350,
+    max_tds: 500,
+    min_temp: 18.0,
+    max_temp: 28.0
 };
 
 const CACHE_STORAGE_KEY = 'smartgrow_telemetry_cache_v3';
@@ -54,21 +89,41 @@ let isPollingInFlight = false;
 let consecutiveFailures = 0;
 let currentPollIntervalMs = 5000;
 let telemetryChart = null;
-let currentChartMode = 'env';
+let currentChartMode = 'env';   // 'env' (pH & Suhu) | 'tds' (Nutrisi)
+let currentTimeRange = '24h';   // '24h' (24 Jam)    | '30d' (1 Bulan)
 let latestChartLogs = [];
+let latestDailyLogs = [];
+let latestRecentLogs = [];
 let hasRenderedRealData = false;
+
+const INDO_SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
+function formatShortIndoDate(dateStr) {
+    if (!dateStr) return '-';
+    const parts = String(dateStr).slice(0, 10).split('-');
+    if (parts.length !== 3) return String(dateStr);
+    const monthIdx = parseInt(parts[1], 10) - 1;
+    const monthName = INDO_SHORT_MONTHS[monthIdx] || parts[1];
+    return `${parts[2]} ${monthName}`;
+}
 
 const controlMutationLocks = {};
 let activeControlAbortController = null;
+let lastAutoSyncedLightSig = '';
 
 let latestControlsState = {
     pump_on: true,
     grow_light_on: false,
+    grow_light_auto: true,
+    light_on_hour: 6,
+    light_off_hour: 20,
     nutrient_doser_auto: true,
     ph_adjuster_auto: true,
     alert_extreme_enabled: true,
     auto_cutoff_pump: true,
-    poll_interval_ms: 5000
+    poll_interval_ms: 5000,
+    tank_flush_interval_days: 14,
+    last_tank_flush_at: null
 };
 
 function getConfig() {
@@ -77,12 +132,529 @@ function getConfig() {
         deviceId: 'SG-LITE-001',
         telemetryUrl: '/api/telemetry',
         presetUrl: '/api/preset',
+        plantingUrl: '/api/planting',
         controlUrl: '/api/control',
         swUrl: '/sw.js',
         supabaseUrl: '',
         supabaseKey: '',
         deviceToken: ''
     };
+}
+
+function getTodayWibDateStr() {
+    const parts = new Intl.DateTimeFormat('sv-SE', {
+        timeZone: 'Asia/Jakarta',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+    }).formatToParts(new Date());
+    const map = {};
+    parts.forEach(p => { map[p.type] = p.value; });
+    return `${map.year}-${map.month}-${map.day}`;
+}
+
+function getCurrentWibHour() {
+    const parts = new Intl.DateTimeFormat('sv-SE', {
+        timeZone: 'Asia/Jakarta',
+        hour: '2-digit',
+        hour12: false
+    }).formatToParts(new Date());
+    const hrPart = parts.find(p => p.type === 'hour');
+    return hrPart ? (parseInt(hrPart.value, 10) % 24) : new Date().getHours();
+}
+
+function evaluatePhotoperiodJs(lightAuto, onHourRaw, offHourRaw, manualLightOn) {
+    const curHour = getCurrentWibHour();
+    const onH = Math.max(0, Math.min(23, parseInt(onHourRaw ?? 6, 10) || 0));
+    const offH = Math.max(0, Math.min(23, parseInt(offHourRaw ?? 20, 10) || 0));
+
+    let scheduledOn = true;
+    let lightHours = 24;
+    if (onH !== offH) {
+        if (onH < offH) {
+            scheduledOn = curHour >= onH && curHour < offH;
+            lightHours = offH - onH;
+        } else {
+            scheduledOn = curHour >= onH || curHour < offH;
+            lightHours = (24 - onH) + offH;
+        }
+    }
+
+    const darkHours = Math.max(0, 24 - lightHours);
+    const effectiveOn = Boolean(lightAuto) ? scheduledOn : false;
+    const onStr = String(onH).padStart(2, '0') + ':00';
+    const offStr = String(offH).padStart(2, '0') + ':00';
+
+    const statusText = lightAuto
+        ? (effectiveOn ? `Menyala Terjadwal (${onStr}–${offStr})` : `Istirahat Gelap (Nyala ${onStr})`)
+        : 'Mode Manual (Jadwal Nonaktif)';
+
+    return {
+        grow_light_auto: Boolean(lightAuto),
+        light_on_hour: onH,
+        light_off_hour: offH,
+        current_hour_wib: curHour,
+        duration_light_hours: lightHours,
+        duration_dark_hours: darkHours,
+        schedule_label: `${onStr}–${offStr} WIB`,
+        cycle_note: `${lightHours} jam terang • ${darkHours} jam istirahat gelap`,
+        effective_light_on: effectiveOn,
+        status_text: statusText
+    };
+}
+
+function evaluateTankFlushJs(lastFlushRaw, intervalDaysRaw = 14) {
+    const todayWib = getTodayWibDateStr();
+    const todayMs = parseYmdUtcMs(todayWib);
+    const parsedInt = parseInt(intervalDaysRaw || 14, 10);
+    const interval = [10, 14, 21, 30].includes(parsedInt) ? parsedInt : 14;
+
+    let flushYmd = todayWib;
+    const candMs = parseYmdUtcMs(lastFlushRaw);
+    if (candMs !== null) {
+        flushYmd = candMs > todayMs ? todayWib : String(lastFlushRaw).slice(0, 10);
+    }
+
+    const flushMs = parseYmdUtcMs(flushYmd);
+    const daysSince = Math.max(0, Math.round((todayMs - flushMs) / 86400000));
+    const daysRemaining = Math.max(0, interval - daysSince);
+    const isDue = daysSince >= interval;
+    const isSoon = !isDue && daysRemaining <= 2;
+    const freshnessPct = Math.max(0, Math.min(100, Math.round(((interval - Math.min(interval, daysSince)) / interval) * 100)));
+    const nextFlushDate = addDaysToYmd(flushYmd, interval);
+
+    let tone = 'success';
+    let badgeLabel = 'Air Masih Segar';
+    let heroText = `Kuras Tandon: ${daysRemaining} hari lagi`;
+    let noteText = 'Kualitas larutan nutrisi masih seimbang. Ganti air tandon secara rutin agar akar selalu menyerap nutrisi secara maksimal.';
+
+    if (isDue) {
+        tone = 'danger';
+        badgeLabel = 'Waktunya Kuras!';
+        heroText = 'Waktunya Ganti Air Tandon!';
+        noteText = `Air tandon sudah dipakai ${daysSince} hari. Yuk kuras & ganti air nutrisi baru agar sayur tetap segar dan tidak menguning.`;
+    } else if (isSoon) {
+        tone = 'warning';
+        badgeLabel = 'Segera Kuras';
+        heroText = `Kuras Tandon: ${daysRemaining} hari lagi`;
+        noteText = `Jadwal ganti air tandon sebentar lagi (${daysRemaining} hari lagi) untuk mencegah penumpukan sisa garam nutrisi.`;
+    }
+
+    return {
+        last_flush_at: flushYmd,
+        today_wib: todayWib,
+        last_flush_label: formatFullIndoDate(flushYmd),
+        next_flush_date: nextFlushDate,
+        next_flush_label: formatFullIndoDate(nextFlushDate),
+        interval_days: interval,
+        days_since: daysSince,
+        days_remaining: daysRemaining,
+        freshness_pct: freshnessPct,
+        is_due: isDue,
+        is_soon: isSoon,
+        tone,
+        badge_label: badgeLabel,
+        hero_text: heroText,
+        note_text: noteText
+    };
+}
+
+function renderTankFlushUI(tf) {
+    if (!tf) return;
+
+    const warn = Boolean(tf.is_due || tf.is_soon);
+    const tone = tf.tone || 'success';
+
+    const heroChip = document.getElementById('heroFlushChip');
+    const heroIcon = document.getElementById('heroFlushIcon');
+    const heroText = document.getElementById('heroFlushText');
+    if (heroChip && heroIcon && heroText) {
+        heroChip.className = `hero-chip hero-chip-btn ${warn ? 'is-warn' : 'is-neutral'}`;
+        heroIcon.className = `bi ${warn ? 'bi-exclamation-circle-fill' : 'bi-droplet-half'}`;
+        heroText.textContent = tf.hero_text || `Kuras Tandon: ${tf.days_remaining} hari lagi`;
+    }
+
+    const badgePill = document.getElementById('flushBadgePill');
+    if (badgePill) {
+        badgePill.className = `section-pill-badge tone-pill-${tone} flex-shrink-0`;
+        badgePill.textContent = tf.badge_label || 'Air Masih Segar';
+    }
+
+    const headlineEl = document.getElementById('flushHeadlineText');
+    if (headlineEl) {
+        headlineEl.innerHTML = `Pemakaian Hari ke-${escapeHtml(tf.days_since)} <span class="text-muted fw-semibold" style="font-size: 0.78rem;">dari ${escapeHtml(tf.interval_days)} hari</span>`;
+    }
+
+    const datesSubEl = document.getElementById('flushDatesSub');
+    if (datesSubEl) {
+        datesSubEl.innerHTML = `Terakhir kuras: ${escapeHtml(tf.last_flush_label)} &bull; Jadwal kuras: <strong>${escapeHtml(tf.next_flush_label)}</strong>`;
+    }
+
+    const etaBadge = document.getElementById('flushCountdownBadge');
+    if (etaBadge) {
+        const iconCls = tf.is_due ? 'bi-exclamation-circle-fill' : 'bi-droplet-half';
+        const etaTxt = tf.is_due ? 'Waktunya Kuras!' : `${tf.days_remaining} hari lagi`;
+        etaBadge.className = `flush-eta-badge tone-flush-${tone} flex-shrink-0`;
+        etaBadge.innerHTML = `<i class="bi ${iconCls} me-1"></i><span>${escapeHtml(etaTxt)}</span>`;
+    }
+
+    const barEl = document.getElementById('flushFreshnessBar');
+    if (barEl) {
+        barEl.className = `flush-freshness-fill tone-bar-${tone}`;
+        barEl.style.width = `${Math.max(5, parseInt(tf.freshness_pct || 0, 10))}%`;
+    }
+
+    const noteEl = document.getElementById('flushNoteText');
+    if (noteEl) {
+        noteEl.innerHTML = `<i class="bi bi-info-circle-fill text-success me-1"></i>${escapeHtml(tf.note_text || '')}`;
+    }
+
+    const selInt = document.getElementById('selectFlushInterval');
+    if (selInt && Number(selInt.value) !== Number(tf.interval_days)) {
+        selInt.value = String(tf.interval_days);
+    }
+
+    const dateIn = document.getElementById('inputLastFlushDate');
+    if (dateIn && document.activeElement !== dateIn) {
+        dateIn.value = tf.last_flush_at;
+        if (tf.today_wib) dateIn.max = tf.today_wib;
+    }
+}
+
+function formatFullIndoDate(dateStr) {
+    if (!dateStr) return '-';
+    const parts = String(dateStr).slice(0, 10).split('-');
+    if (parts.length !== 3) return String(dateStr);
+    const monthIdx = parseInt(parts[1], 10) - 1;
+    const monthName = INDO_SHORT_MONTHS[monthIdx] || parts[1];
+    return `${parts[2]} ${monthName} ${parts[0]}`;
+}
+
+function parseYmdUtcMs(ymd) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ymd || '').slice(0, 10));
+    if (!m) return null;
+    return Date.UTC(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10));
+}
+
+function addDaysToYmd(ymd, deltaDays) {
+    const baseMs = parseYmdUtcMs(ymd);
+    if (baseMs === null) return getTodayWibDateStr();
+    const d = new Date(baseMs + deltaDays * 86400000);
+    const yyyy = d.getUTCFullYear();
+    const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+    const dd = String(d.getUTCDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
+}
+
+function buildDefaultStagesJs(harvestDays, minTds, maxTds) {
+    const days = Math.max(14, parseInt(harvestDays || 32, 10));
+    const d1 = Math.max(3, Math.round(days * 0.30));
+    const d2 = Math.max(d1 + 3, Math.round(days * 0.65));
+    const s1Min = Math.max(250, Math.round((minTds * 0.65) / 10) * 10);
+    const s1Max = Math.max(s1Min + 100, Math.round((maxTds * 0.65) / 10) * 10);
+    const s2Min = Math.max(s1Min + 50, Math.round((minTds * 0.85) / 10) * 10);
+    const s2Max = Math.max(s2Min + 100, Math.round((maxTds * 0.85) / 10) * 10);
+
+    return [
+        { key: 'bibit', day_start: 1, day_end: d1, label: 'Fase Bibit', short_desc: 'Nutrisi lembut untuk adaptasi akar muda', min_tds: s1Min, max_tds: s1Max },
+        { key: 'remaja', day_start: d1 + 1, day_end: d2, label: 'Fase Remaja', short_desc: 'Pertumbuhan daun dan batang mulai aktif', min_tds: s2Min, max_tds: s2Max },
+        { key: 'dewasa', day_start: d2 + 1, day_end: days, label: 'Fase Dewasa', short_desc: 'Pematangan optimal menjelang waktu panen', min_tds: minTds, max_tds: maxTds }
+    ];
+}
+
+function evaluateGrowthStateJs(preset, plantedAtRaw, stageAuto = true) {
+    const todayWib = getTodayWibDateStr();
+    const todayMs = parseYmdUtcMs(todayWib);
+
+    let plantedYmd = todayWib;
+    const candidateMs = parseYmdUtcMs(plantedAtRaw);
+    if (candidateMs !== null) {
+        plantedYmd = candidateMs > todayMs ? todayWib : String(plantedAtRaw).slice(0, 10);
+    }
+
+    const plantedMs = parseYmdUtcMs(plantedYmd);
+    const diffDays = Math.max(0, Math.round((todayMs - plantedMs) / 86400000));
+    const hst = Math.max(1, diffDays + 1);
+    const harvestDays = Math.max(7, parseInt(preset.harvest_days || 32, 10));
+    const daysRemaining = Math.max(0, harvestDays - hst);
+    const isHarvestReady = hst >= harvestDays;
+    const progressPct = Math.min(100, Math.max(4, Math.round((hst / harvestDays) * 100)));
+    const harvestDate = addDaysToYmd(plantedYmd, Math.max(0, harvestDays - 1));
+
+    const stages = Array.isArray(preset.stages) && preset.stages.length >= 3
+        ? preset.stages
+        : buildDefaultStagesJs(harvestDays, preset.min_tds || 500, preset.max_tds || 800);
+
+    let stageIndex = 2;
+    if (hst <= Number(stages[0].day_end || 10)) {
+        stageIndex = 0;
+    } else if (hst <= Number(stages[1].day_end || 20)) {
+        stageIndex = 1;
+    }
+
+    const activeStage = stages[stageIndex] || stages[stages.length - 1];
+    const targetMin = stageAuto ? parseInt(activeStage.min_tds, 10) : parseInt(preset.min_tds || 500, 10);
+    const targetMax = stageAuto ? parseInt(activeStage.max_tds, 10) : parseInt(preset.max_tds || 800, 10);
+
+    return {
+        planted_at: plantedYmd,
+        today_wib: todayWib,
+        planted_label: formatFullIndoDate(plantedYmd),
+        harvest_date: harvestDate,
+        harvest_label: formatFullIndoDate(harvestDate),
+        hst,
+        harvest_days: harvestDays,
+        days_remaining: daysRemaining,
+        is_harvest_ready: isHarvestReady,
+        progress_pct: progressPct,
+        growth_stage_auto: Boolean(stageAuto),
+        stage_index: stageIndex,
+        stage_key: activeStage.key || 'bibit',
+        stage_base_label: activeStage.label || 'Fase Bibit',
+        stage_label: isHarvestReady ? 'Siap Dipanen!' : (activeStage.label || 'Fase Bibit'),
+        stage_desc: isHarvestReady
+            ? 'Tanaman sudah mencapai usia panen optimal dan siap dipetik segar.'
+            : (activeStage.short_desc || ''),
+        target_min_tds: targetMin,
+        target_max_tds: targetMax,
+        stages
+    };
+}
+
+function resolvePlantedDateForStageJs(preset, stageKey) {
+    const todayWib = getTodayWibDateStr();
+    const stages = Array.isArray(preset.stages) && preset.stages.length >= 3
+        ? preset.stages
+        : buildDefaultStagesJs(preset.harvest_days || 32, preset.min_tds || 500, preset.max_tds || 800);
+
+    const found = stages.find(s => s.key === stageKey);
+    const dayStart = found ? Math.max(1, parseInt(found.day_start || 1, 10)) : 1;
+    return dayStart <= 1 ? todayWib : addDaysToYmd(todayWib, -(dayStart - 1));
+}
+
+function escapeHtml(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function normalizePresetItem(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const key = String(raw.preset_key || raw.key || '').trim().toLowerCase();
+    if (!key || key === 'custom') return null;
+
+    const isBuiltin = Boolean(raw.is_builtin) || ['selada', 'stroberi', 'pakcoy'].includes(key);
+    if (!isBuiltin) return null;
+
+    const fallback = BUILTIN_PRESETS[key] || null;
+    const name = String(raw.name || raw.tag || (fallback ? fallback.name : key)).trim();
+    const tag = String(raw.tag || name).trim();
+    const minPh = Number(raw.min_ph ?? (fallback ? fallback.min_ph : 5.50));
+    const maxPh = Number(raw.max_ph ?? (fallback ? fallback.max_ph : 6.50));
+    const minTds = parseInt(raw.min_tds ?? (fallback ? fallback.min_tds : 500), 10);
+    const maxTds = parseInt(raw.max_tds ?? (fallback ? fallback.max_tds : 800), 10);
+    const minTemp = Number(raw.min_temp ?? (fallback ? fallback.min_temp : 18.0));
+    const maxTemp = Number(raw.max_temp ?? (fallback ? fallback.max_temp : 28.0));
+    const harvestDays = Math.max(7, parseInt(raw.harvest_days ?? (fallback ? fallback.harvest_days : 32), 10));
+
+    let rawStages = raw.stages || raw.stages_json || null;
+    if (typeof rawStages === 'string' && rawStages.trim() !== '') {
+        try { rawStages = JSON.parse(rawStages); } catch (e) { rawStages = null; }
+    }
+    const stages = Array.isArray(rawStages) && rawStages.length >= 3
+        ? rawStages
+        : (fallback ? fallback.stages : buildDefaultStagesJs(harvestDays, minTds, maxTds));
+
+    const guide = String(raw.guide || '').trim()
+        || `Estimasi panen ±${harvestDays} hari • pH ${minPh.toFixed(1)}–${maxPh.toFixed(1)}`;
+    const desc = String(raw.desc || raw.desc_text || '').trim()
+        || `Takaran nutrisi, keasaman pH ${minPh.toFixed(2)}–${maxPh.toFixed(2)}, dan suhu ${minTemp.toFixed(1)}–${maxTemp.toFixed(1)}°C dijaga otomatis sesuai fase umur ${name}.`;
+
+    return {
+        key,
+        tag,
+        name,
+        guide,
+        min_ph: minPh,
+        max_ph: maxPh,
+        min_tds: minTds,
+        max_tds: maxTds,
+        min_temp: minTemp,
+        max_temp: maxTemp,
+        harvest_days: harvestDays,
+        stages,
+        is_builtin: true,
+        desc
+    };
+}
+
+function syncPresetsCatalog(rawPresets) {
+    const nextMap = {
+        selada: { ...BUILTIN_PRESETS.selada },
+        pakcoy: { ...BUILTIN_PRESETS.pakcoy },
+        stroberi: { ...BUILTIN_PRESETS.stroberi }
+    };
+
+    if (Array.isArray(rawPresets)) {
+        rawPresets.forEach(item => {
+            const norm = normalizePresetItem(item);
+            if (norm) nextMap[norm.key] = norm;
+        });
+    } else if (rawPresets && typeof rawPresets === 'object') {
+        Object.keys(rawPresets).forEach(k => {
+            const norm = normalizePresetItem({ ...rawPresets[k], key: rawPresets[k]?.key || k });
+            if (norm) nextMap[norm.key] = norm;
+        });
+    }
+
+    dynamicPresets = nextMap;
+}
+
+function renderPresetCards(activeKey = currentActivePresetKey) {
+    const container = document.getElementById('presetCardsContainer');
+    if (!container) return;
+
+    const cardsHtml = Object.keys(dynamicPresets).map(pKey => {
+        const item = dynamicPresets[pKey];
+        const isAct = (pKey === activeKey);
+        const safeKey = escapeHtml(pKey);
+        const safeName = escapeHtml(item.name || item.tag || pKey);
+        const safeGuide = escapeHtml(item.guide || 'Takaran nutrisi & pH otomatis teruji riset');
+        const phRange = `${Number(item.min_ph).toFixed(1)}–${Number(item.max_ph).toFixed(1)}`;
+        const startTds = Array.isArray(item.stages) && item.stages.length > 0 ? item.stages[0].min_tds : item.min_tds;
+        const tdsRange = `${startTds}–${item.max_tds}`;
+        const harvestDays = parseInt(item.harvest_days || 32, 10);
+        const iconCls = pKey === 'stroberi'
+            ? 'bi-flower2'
+            : (pKey === 'pakcoy' ? 'bi-tree' : 'bi-flower3');
+
+        const statusHtml = isAct
+            ? '<i class="bi bi-check-circle-fill"></i><span>Dipakai</span>'
+            : '<span>Pilih</span>';
+
+        return `
+            <button type="button"
+                class="preset-choice-card ${isAct ? 'active' : ''}"
+                data-preset-key="${safeKey}"
+                onclick="selectPreset('${safeKey}')">
+                <span class="preset-choice-icon">
+                    <i class="bi ${iconCls}"></i>
+                </span>
+                <span class="preset-choice-body">
+                    <span class="preset-choice-title">${safeName}</span>
+                    <span class="preset-choice-guide">${safeGuide}</span>
+                    <span class="preset-choice-meta">Panen ±${harvestDays} hari &bull; pH ${phRange} &bull; ${tdsRange} ppm</span>
+                </span>
+                <span class="preset-choice-status ${isAct ? 'is-active' : ''}">
+                    ${statusHtml}
+                </span>
+            </button>
+        `;
+    }).join('');
+
+    container.innerHTML = cardsHtml;
+}
+
+function renderGrowthUI(growth) {
+    if (!growth) return;
+
+    currentPlantedAt = growth.planted_at || getTodayWibDateStr();
+    currentGrowthStageAuto = growth.growth_stage_auto !== false;
+
+    const isReady = Boolean(growth.is_harvest_ready);
+    const pct = Math.min(100, Math.max(4, parseInt(growth.progress_pct || 4, 10)));
+
+    // 1. Update Strip Progres di Hero Beranda
+    const heroHstEl = document.getElementById('heroHstText');
+    if (heroHstEl) {
+        heroHstEl.textContent = `Hari ke-${growth.hst} dari ${growth.harvest_days}`;
+    }
+
+    const heroStageEl = document.getElementById('heroStageBadge');
+    if (heroStageEl) {
+        heroStageEl.textContent = growth.stage_label || 'Fase Bibit';
+    }
+
+    const heroEtaEl = document.getElementById('heroHarvestCountdown');
+    if (heroEtaEl) {
+        heroEtaEl.textContent = isReady
+            ? 'Siap Dipetik Hari Ini!'
+            : `Panen ±${growth.days_remaining} hari lagi`;
+        heroEtaEl.classList.toggle('is-ready', isReady);
+    }
+
+    const heroFillEl = document.getElementById('heroGrowthFill');
+    if (heroFillEl) {
+        heroFillEl.style.width = `${pct}%`;
+    }
+
+    // 2. Update Kartu Umur Tanam & Jadwal Panen di Halaman Kontrol Kebun
+    const ctrlPillEl = document.getElementById('ctrlStagePillBadge');
+    if (ctrlPillEl) {
+        ctrlPillEl.textContent = growth.stage_label || 'Fase Bibit';
+    }
+
+    const ctrlHstEl = document.getElementById('ctrlHstTitle');
+    if (ctrlHstEl) {
+        ctrlHstEl.innerHTML = `Hari ke-${escapeHtml(growth.hst)} <span class="text-muted fw-semibold" style="font-size: 0.78rem;">dari ${escapeHtml(growth.harvest_days)} hari</span>`;
+    }
+
+    const ctrlDateInfoEl = document.getElementById('ctrlHarvestDateInfo');
+    if (ctrlDateInfoEl) {
+        ctrlDateInfoEl.innerHTML = `Tanam: ${escapeHtml(growth.planted_label)} &bull; Estimasi Panen: <strong>${escapeHtml(growth.harvest_label)}</strong>`;
+    }
+
+    const ctrlEtaChip = document.getElementById('ctrlCountdownChip');
+    if (ctrlEtaChip) {
+        const iconCls = isReady ? 'bi-basket2-fill' : 'bi-hourglass-split';
+        const chipText = isReady ? 'Siap Panen!' : `${growth.days_remaining} hari lagi`;
+        ctrlEtaChip.className = `growth-eta-badge ${isReady ? 'is-ready' : ''} flex-shrink-0`;
+        ctrlEtaChip.innerHTML = `<i class="bi ${iconCls} me-1"></i><span>${escapeHtml(chipText)}</span>`;
+    }
+
+    const ctrlFillEl = document.getElementById('ctrlGrowthFill');
+    if (ctrlFillEl) {
+        ctrlFillEl.style.width = `${pct}%`;
+    }
+
+    const ctrlDescEl = document.getElementById('ctrlStageDesc');
+    if (ctrlDescEl) {
+        ctrlDescEl.innerHTML = `<i class="bi bi-info-circle-fill text-success me-1"></i>${escapeHtml(growth.stage_desc || '')}`;
+    }
+
+    const summaryChipEl = document.getElementById('summaryStageChip');
+    if (summaryChipEl) {
+        summaryChipEl.textContent = growth.stage_base_label || growth.stage_label || 'Standar Riset';
+    }
+
+    const stagesGrid = document.getElementById('ctrlStagesGrid');
+    if (stagesGrid && Array.isArray(growth.stages)) {
+        stagesGrid.innerHTML = growth.stages.map((st, idx) => {
+            const isStAct = Number(growth.stage_index) === idx;
+            const shortLb = String(st.label || 'Fase').replace(/^Fase\s+/i, '');
+            const safeKey = escapeHtml(st.key || 'bibit');
+            return `
+                <button type="button"
+                    class="growth-stage-step ${isStAct ? 'active' : ''}"
+                    onclick="selectGrowthStage('${safeKey}')">
+                    <span class="stage-step-num">${idx + 1}. ${escapeHtml(shortLb)}</span>
+                    <span class="stage-step-days">Hari ${escapeHtml(st.day_start)}–${escapeHtml(st.day_end)}</span>
+                    <span class="stage-step-ppm">${escapeHtml(st.min_tds)}–${escapeHtml(st.max_tds)} ppm</span>
+                </button>
+            `;
+        }).join('');
+    }
+
+    const dateInput = document.getElementById('inputPlantedDate');
+    if (dateInput && document.activeElement !== dateInput) {
+        dateInput.value = growth.planted_at || getTodayWibDateStr();
+        if (growth.today_wib) {
+            dateInput.max = growth.today_wib;
+        }
+    }
 }
 
 function translateWaterLevel(rawLevel) {
@@ -136,23 +708,44 @@ function formatWibTimestamp(isoStr) {
 const ALLOWED_CONTROL_KEYS = [
     'pump_on',
     'grow_light_on',
+    'grow_light_auto',
+    'light_on_hour',
+    'light_off_hour',
     'nutrient_doser_auto',
     'ph_adjuster_auto',
     'alert_extreme_enabled',
     'auto_cutoff_pump',
-    'poll_interval_ms'
+    'poll_interval_ms',
+    'tank_flush_interval_days',
+    'last_tank_flush_at'
 ];
 
 function buildCleanControlsPayload(deviceId) {
+    const onH = Math.max(0, Math.min(23, parseInt(latestControlsState.light_on_hour ?? 6, 10) || 0));
+    const offH = Math.max(0, Math.min(23, parseInt(latestControlsState.light_off_hour ?? 20, 10) || 0));
+    const lightAuto = Boolean(latestControlsState.grow_light_auto);
+    const photo = evaluatePhotoperiodJs(lightAuto, onH, offH, latestControlsState.grow_light_on);
+
+    const parsedInt = parseInt(latestControlsState.tank_flush_interval_days || 14, 10);
+    const flushInt = [10, 14, 21, 30].includes(parsedInt) ? parsedInt : 14;
+    const flushAt = latestControlsState.last_tank_flush_at
+        ? String(latestControlsState.last_tank_flush_at).slice(0, 10)
+        : getTodayWibDateStr();
+
     return {
         device_id: deviceId || 'SG-LITE-001',
         pump_on: Boolean(latestControlsState.pump_on),
-        grow_light_on: Boolean(latestControlsState.grow_light_on),
+        grow_light_on: Boolean(photo.effective_light_on),
+        grow_light_auto: lightAuto,
+        light_on_hour: onH,
+        light_off_hour: offH,
         nutrient_doser_auto: Boolean(latestControlsState.nutrient_doser_auto),
         ph_adjuster_auto: Boolean(latestControlsState.ph_adjuster_auto),
         alert_extreme_enabled: Boolean(latestControlsState.alert_extreme_enabled),
         auto_cutoff_pump: Boolean(latestControlsState.auto_cutoff_pump),
-        poll_interval_ms: parseInt(latestControlsState.poll_interval_ms || 5000, 10)
+        poll_interval_ms: parseInt(latestControlsState.poll_interval_ms || 5000, 10),
+        tank_flush_interval_days: flushInt,
+        last_tank_flush_at: flushAt
     };
 }
 
@@ -230,38 +823,65 @@ async function supabaseRestFetch(pathWithQuery, method = 'GET', bodyObj = null, 
     throw lastErr;
 }
 
-function buildPayloadFromSupabaseRows(deviceId, rawLogsDesc, thresholdRow, controlRow) {
+function buildPayloadFromSupabaseRows(deviceId, rawLogsDesc, thresholdRow, controlRow, rawDailyLogsDesc = [], rawPresets = null) {
+    if (rawPresets) {
+        syncPresetsCatalog(rawPresets);
+    }
+
     const minPh = thresholdRow ? Number(thresholdRow.min_ph) : 5.50;
     const maxPh = thresholdRow ? Number(thresholdRow.max_ph) : 6.50;
-    const minTds = thresholdRow ? parseInt(thresholdRow.min_tds, 10) : 500;
-    const maxTds = thresholdRow ? parseInt(thresholdRow.max_tds, 10) : 800;
+    let minTds = thresholdRow ? parseInt(thresholdRow.min_tds, 10) : 500;
+    let maxTds = thresholdRow ? parseInt(thresholdRow.max_tds, 10) : 800;
     const minTemp = thresholdRow ? Number(thresholdRow.min_temp) : 18.0;
     const maxTemp = thresholdRow ? Number(thresholdRow.max_temp) : 28.0;
 
-    let presetKey = thresholdRow && thresholdRow.preset_key ? String(thresholdRow.preset_key).toLowerCase() : '';
-    if (!PLANT_PRESETS[presetKey] && presetKey !== 'custom') {
-        presetKey = 'custom';
-        Object.keys(PLANT_PRESETS).forEach(k => {
-            const p = PLANT_PRESETS[k];
+    const rawSlug = thresholdRow
+        ? String(thresholdRow.active_preset_slug || thresholdRow.preset_key || '').trim().toLowerCase()
+        : '';
+
+    let presetKey = '';
+    if (rawSlug && dynamicPresets[rawSlug]) {
+        presetKey = rawSlug;
+    } else {
+        presetKey = 'selada';
+        Object.keys(dynamicPresets).forEach(k => {
+            const p = dynamicPresets[k];
             if (Math.abs(minPh - p.min_ph) < 0.05 && Math.abs(maxPh - p.max_ph) < 0.05 && minTds === p.min_tds && maxTds === p.max_tds) {
                 presetKey = k;
             }
         });
     }
 
-    const activePreset = PLANT_PRESETS[presetKey] || {
-        key: 'custom',
-        tag: 'Pengaturan Sendiri',
-        name: 'Pengaturan Target Sendiri',
-        guide: 'Rentang keasaman, nutrisi, dan suhu disesuaikan manual',
-        min_ph: minPh,
-        max_ph: maxPh,
-        min_tds: minTds,
-        max_tds: maxTds,
-        min_temp: minTemp,
-        max_temp: maxTemp,
-        desc: `Target khusus Anda: pH ${minPh.toFixed(2)}–${maxPh.toFixed(2)}, nutrisi ${minTds}–${maxTds} ppm, dan suhu ${minTemp.toFixed(1)}–${maxTemp.toFixed(1)}°C.`
-    };
+    const activePreset = dynamicPresets[presetKey] || dynamicPresets.selada;
+    const plantedAtRaw = thresholdRow && thresholdRow.planted_at ? String(thresholdRow.planted_at) : getTodayWibDateStr();
+    const stageAuto = thresholdRow && thresholdRow.growth_stage_auto !== undefined
+        ? Boolean(thresholdRow.growth_stage_auto)
+        : true;
+
+    const growth = evaluateGrowthStateJs(activePreset, plantedAtRaw, stageAuto);
+    if (stageAuto) {
+        const expectedSig = `${deviceId}:${presetKey}:${growth.planted_at}:${growth.target_min_tds}:${growth.target_max_tds}`;
+        if (thresholdRow && (minTds !== growth.target_min_tds || maxTds !== growth.target_max_tds) && lastAutoSyncedStageSig !== expectedSig) {
+            lastAutoSyncedStageSig = expectedSig;
+            const dbPresetKey = ['selada', 'stroberi', 'pakcoy'].includes(presetKey) ? presetKey : 'custom';
+            supabaseRestFetch('device_thresholds?on_conflict=device_id', 'POST', {
+                device_id: deviceId,
+                preset_key: dbPresetKey,
+                active_preset_slug: presetKey,
+                min_ph: minPh,
+                max_ph: maxPh,
+                min_tds: growth.target_min_tds,
+                max_tds: growth.target_max_tds,
+                min_temp: minTemp,
+                max_temp: maxTemp,
+                planted_at: growth.planted_at,
+                growth_stage_auto: true,
+                updated_at: new Date().toISOString()
+            }, { 'Prefer': 'resolution=merge-duplicates,return=minimal' }).catch(() => {});
+        }
+        minTds = growth.target_min_tds;
+        maxTds = growth.target_max_tds;
+    }
 
     const chartLogs = (rawLogsDesc || []).slice().reverse().map(r => ({
         log_id: Number(r.log_id || 0),
@@ -364,12 +984,37 @@ function buildPayloadFromSupabaseRows(deviceId, rawLogsDesc, thresholdRow, contr
     const ctrl = controlRow ? {
         pump_on: Boolean(controlRow.pump_on),
         grow_light_on: Boolean(controlRow.grow_light_on),
+        grow_light_auto: controlRow.grow_light_auto !== undefined ? Boolean(controlRow.grow_light_auto) : true,
+        light_on_hour: controlRow.light_on_hour !== undefined ? parseInt(controlRow.light_on_hour, 10) : 6,
+        light_off_hour: controlRow.light_off_hour !== undefined ? parseInt(controlRow.light_off_hour, 10) : 20,
         nutrient_doser_auto: Boolean(controlRow.nutrient_doser_auto),
         ph_adjuster_auto: Boolean(controlRow.ph_adjuster_auto),
         alert_extreme_enabled: Boolean(controlRow.alert_extreme_enabled),
         auto_cutoff_pump: Boolean(controlRow.auto_cutoff_pump),
-        poll_interval_ms: parseInt(controlRow.poll_interval_ms || 5000, 10)
-    } : { ...latestControlsState };
+        poll_interval_ms: parseInt(controlRow.poll_interval_ms || 5000, 10),
+        tank_flush_interval_days: parseInt(controlRow.tank_flush_interval_days || 14, 10),
+        last_tank_flush_at: controlRow.last_tank_flush_at ? String(controlRow.last_tank_flush_at).slice(0, 10) : getTodayWibDateStr()
+    } : { ...latestControlsState, last_tank_flush_at: latestControlsState.last_tank_flush_at || getTodayWibDateStr() };
+
+    const photoperiod = evaluatePhotoperiodJs(ctrl.grow_light_auto, ctrl.light_on_hour, ctrl.light_off_hour, ctrl.grow_light_on);
+    if (ctrl.grow_light_auto) {
+        const lightSig = `${deviceId}:${photoperiod.current_hour_wib}:${photoperiod.effective_light_on}`;
+        if (controlRow && Boolean(controlRow.grow_light_on) !== photoperiod.effective_light_on && lastAutoSyncedLightSig !== lightSig) {
+            lastAutoSyncedLightSig = lightSig;
+            supabaseRestFetch('device_controls?on_conflict=device_id', 'POST', {
+                device_id: deviceId,
+                ...ctrl,
+                grow_light_on: photoperiod.effective_light_on,
+                updated_at: new Date().toISOString()
+            }, { 'Prefer': 'resolution=merge-duplicates,return=minimal' }).catch(() => {});
+        }
+        ctrl.grow_light_on = photoperiod.effective_light_on;
+    }
+
+    const tank_flush = evaluateTankFlushJs(ctrl.last_tank_flush_at, ctrl.tank_flush_interval_days);
+    if (tank_flush.is_due) {
+        alerts.push(`Waktunya ganti air tandon (sudah ${tank_flush.days_since} hari) agar sayur tetap segar`);
+    }
 
     return {
         db_online: true,
@@ -377,15 +1022,21 @@ function buildPayloadFromSupabaseRows(deviceId, rawLogsDesc, thresholdRow, contr
         log_id: hasData ? latest.log_id : 0,
         device_id: hasData ? latest.device_id : deviceId,
         created_at: hasData ? latest.created_at : null,
+        presets: { ...dynamicPresets },
         active_preset_key: presetKey,
         active_preset: activePreset,
+        growth,
+        photoperiod,
+        tank_flush,
         threshold: {
             min_ph: minPh.toFixed(2),
             max_ph: maxPh.toFixed(2),
             min_tds: minTds,
             max_tds: maxTds,
             min_temp: minTemp.toFixed(1),
-            max_temp: maxTemp.toFixed(1)
+            max_temp: maxTemp.toFixed(1),
+            planted_at: growth.planted_at,
+            growth_stage_auto: stageAuto
         },
         controls: ctrl,
         alerts,
@@ -408,6 +1059,16 @@ function buildPayloadFromSupabaseRows(deviceId, rawLogsDesc, thresholdRow, contr
         water_tone: waterTone,
         water_icon: waterIcon,
         chart_logs: chartLogs,
+        daily_logs: (rawDailyLogsDesc || []).slice().reverse().map(d => ({
+            log_date: String(d.log_date || ''),
+            avg_ph: Number(d.avg_ph || 0),
+            min_ph: Number(d.min_ph || d.avg_ph || 0),
+            max_ph: Number(d.max_ph || d.avg_ph || 0),
+            avg_tds: parseInt(d.avg_tds || 0, 10),
+            avg_temp: Number(d.avg_temp || 0),
+            water_level: String(d.water_level || 'Safe').trim(),
+            sample_count: parseInt(d.sample_count || 1, 10)
+        })),
         recent_logs: chartLogs.slice(-10)
     };
 }
@@ -425,7 +1086,9 @@ async function fetchDirectFromSupabase() {
         devId,
         Array.isArray(bundle.logs) ? bundle.logs : [],
         bundle.threshold || null,
-        bundle.controls || null
+        bundle.controls || null,
+        Array.isArray(bundle.daily_logs) ? bundle.daily_logs : [],
+        Array.isArray(bundle.presets) ? bundle.presets : null
     );
 }
 
@@ -456,22 +1119,38 @@ function markConnectionFailure() {
     }
 }
 
-function renderHistoryChart(logs, forceRebuild = false) {
-    if (Array.isArray(logs) && logs.length > 0) {
-        latestChartLogs = logs;
+function renderHistoryChart(logs24h, forceRebuild = false) {
+    if (Array.isArray(logs24h) && logs24h.length > 0) {
+        latestChartLogs = logs24h;
     }
     const canvas = document.getElementById('telemetryHistoryChart');
-    if (!canvas || typeof Chart === 'undefined' || latestChartLogs.length === 0) return;
+    if (!canvas || typeof Chart === 'undefined') return;
 
-    const labels = latestChartLogs.map(r => {
-        const ts = String(r.created_at || '');
-        return ts.length >= 16 ? ts.slice(11, 16) : '';
-    });
-    const phSeries = latestChartLogs.map(r => Number(r.ph_value || 0));
-    const tempSeries = latestChartLogs.map(r => Number(r.temperature || 0));
-    const tdsSeries = latestChartLogs.map(r => Number(r.tds_value || 0));
+    const isMonthly = (currentTimeRange === '30d');
+    const sourceRows = isMonthly ? latestDailyLogs : latestChartLogs;
+    if (!Array.isArray(sourceRows) || sourceRows.length === 0) return;
 
-    if (telemetryChart && !forceRebuild && telemetryChart.$mode === currentChartMode) {
+    const labels = isMonthly
+        ? sourceRows.map(d => formatShortIndoDate(d.log_date))
+        : sourceRows.map(r => {
+            const ts = String(r.created_at || '');
+            return ts.length >= 16 ? ts.slice(11, 16) : '';
+        });
+
+    const phSeries = isMonthly
+        ? sourceRows.map(d => Number(d.avg_ph || 0))
+        : sourceRows.map(r => Number(r.ph_value || 0));
+
+    const tempSeries = isMonthly
+        ? sourceRows.map(d => Number(d.avg_temp || 0))
+        : sourceRows.map(r => Number(r.temperature || 0));
+
+    const tdsSeries = isMonthly
+        ? sourceRows.map(d => Number(d.avg_tds || 0))
+        : sourceRows.map(r => Number(r.tds_value || 0));
+
+    const chartSignature = `${currentTimeRange}:${currentChartMode}`;
+    if (telemetryChart && !forceRebuild && telemetryChart.$sig === chartSignature) {
         telemetryChart.data.labels = labels;
         if (currentChartMode === 'tds') {
             telemetryChart.data.datasets[0].data = tdsSeries;
@@ -487,54 +1166,56 @@ function renderHistoryChart(logs, forceRebuild = false) {
         telemetryChart.destroy();
     }
 
+    const ptRadius = isMonthly ? 2.0 : 2.3;
     const datasets = currentChartMode === 'tds'
         ? [
             {
-                label: 'Nutrisi (ppm)',
+                label: isMonthly ? 'Rata-rata Nutrisi (ppm)' : 'Nutrisi (ppm)',
                 data: tdsSeries,
                 borderColor: '#0e6240',
                 backgroundColor: 'rgba(24, 134, 85, 0.16)',
                 borderWidth: 2.5,
-                pointRadius: 2.2,
+                pointRadius: ptRadius,
                 pointHoverRadius: 4.5,
                 fill: true,
-                tension: 0.35,
+                tension: 0.32,
                 yAxisID: 'y'
             }
         ]
         : [
             {
-                label: 'Keasaman pH',
+                label: isMonthly ? 'Rata-rata pH' : 'Keasaman pH',
                 data: phSeries,
                 borderColor: '#188655',
                 backgroundColor: 'rgba(24, 134, 85, 0.14)',
                 borderWidth: 2.5,
-                pointRadius: 2.2,
+                pointRadius: ptRadius,
                 pointHoverRadius: 4.5,
                 fill: true,
-                tension: 0.35,
+                tension: 0.32,
                 yAxisID: 'y'
             },
             {
-                label: 'Suhu Air (°C)',
+                label: isMonthly ? 'Rata-rata Suhu (°C)' : 'Suhu Air (°C)',
                 data: tempSeries,
                 borderColor: '#d97706',
                 backgroundColor: 'rgba(217, 119, 6, 0.08)',
                 borderWidth: 2,
                 borderDash: [4, 3],
-                pointRadius: 2,
+                pointRadius: 1.8,
                 pointHoverRadius: 4,
                 fill: false,
-                tension: 0.35,
+                tension: 0.32,
                 yAxisID: 'y1'
             }
         ];
 
+    const maxXTicks = isMonthly ? 6 : 5;
     const scales = currentChartMode === 'tds'
         ? {
             x: {
                 grid: { display: false },
-                ticks: { maxTicksLimit: 5, font: { size: 10, weight: '600' }, color: '#607168' }
+                ticks: { maxTicksLimit: maxXTicks, font: { size: 10, weight: '600' }, color: '#607168' }
             },
             y: {
                 position: 'left',
@@ -547,7 +1228,7 @@ function renderHistoryChart(logs, forceRebuild = false) {
         : {
             x: {
                 grid: { display: false },
-                ticks: { maxTicksLimit: 5, font: { size: 10, weight: '600' }, color: '#607168' }
+                ticks: { maxTicksLimit: maxXTicks, font: { size: 10, weight: '600' }, color: '#607168' }
             },
             y: {
                 type: 'linear',
@@ -587,7 +1268,90 @@ function renderHistoryChart(logs, forceRebuild = false) {
             scales
         }
     });
-    telemetryChart.$mode = currentChartMode;
+    telemetryChart.$sig = chartSignature;
+}
+
+function renderHistoryTable() {
+    const tbody = document.getElementById('sensorLogTableBody');
+    const titleEl = document.getElementById('historyTableTitle');
+    const colHeaderEl = document.getElementById('historyColTimeHeader');
+    const infoEl = document.getElementById('chartRangeInfoLabel');
+    if (!tbody) return;
+
+    const isMonthly = (currentTimeRange === '30d');
+
+    if (titleEl) {
+        titleEl.innerHTML = isMonthly
+            ? '<i class="bi bi-calendar3 text-success me-1"></i>Ringkasan Harian (1 Bulan)'
+            : '<i class="bi bi-clock-history text-success me-1"></i>Catatan 24 Jam Terakhir';
+    }
+    if (colHeaderEl) {
+        colHeaderEl.textContent = isMonthly ? 'Tanggal' : 'Jam';
+    }
+    if (infoEl) {
+        infoEl.textContent = isMonthly
+            ? 'Rata-rata harian selama 30 hari terakhir'
+            : 'Riwayat 24 jam terakhir (diringkas otomatis ke bulanan)';
+    }
+
+    if (isMonthly) {
+        if (!Array.isArray(latestDailyLogs) || latestDailyLogs.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-3">Belum ada ringkasan bulanan</td></tr>';
+            return;
+        }
+        const rows = [...latestDailyLogs].slice(-10).reverse().map(day => {
+            const wl = String(day.water_level || '').trim().toLowerCase();
+            const badgeClass = wl === 'safe'
+                ? 'bg-success-subtle text-success'
+                : (wl === 'low' ? 'bg-warning-subtle text-warning-emphasis' : 'bg-danger-subtle text-danger');
+            const wlLabel = wl === 'safe' ? 'Aman' : (wl === 'low' ? 'Menipis' : (wl === 'empty' ? 'Habis' : day.water_level));
+            return `
+                <tr>
+                    <td class="ps-2 text-muted fw-semibold">${formatShortIndoDate(day.log_date)}</td>
+                    <td class="fw-bold">${Number(day.avg_ph).toFixed(2)}</td>
+                    <td>${day.avg_tds} <small class="text-muted">ppm</small></td>
+                    <td>${Number(day.avg_temp).toFixed(1)}°C</td>
+                    <td class="pe-2"><span class="badge rounded-pill ${badgeClass}">${wlLabel}</span></td>
+                </tr>
+            `;
+        }).join('');
+        tbody.innerHTML = rows;
+        return;
+    }
+
+    if (!Array.isArray(latestRecentLogs) || latestRecentLogs.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-3">Belum ada catatan air</td></tr>';
+        return;
+    }
+
+    const rows = [...latestRecentLogs].reverse().map(row => {
+        const wl = String(row.water_level || '').trim().toLowerCase();
+        const badgeClass = wl === 'safe'
+            ? 'bg-success-subtle text-success'
+            : (wl === 'low' ? 'bg-warning-subtle text-warning-emphasis' : 'bg-danger-subtle text-danger');
+        const wlLabel = wl === 'safe' ? 'Aman' : (wl === 'low' ? 'Menipis' : (wl === 'empty' ? 'Habis' : row.water_level));
+        const timeStr = row.created_at ? String(row.created_at).slice(11, 16) || row.created_at : '-';
+        return `
+            <tr>
+                <td class="ps-2 text-muted fw-semibold">${timeStr}</td>
+                <td class="fw-bold">${Number(row.ph_value).toFixed(2)}</td>
+                <td>${row.tds_value} <small class="text-muted">ppm</small></td>
+                <td>${Number(row.temperature).toFixed(1)}°C</td>
+                <td class="pe-2"><span class="badge rounded-pill ${badgeClass}">${wlLabel}</span></td>
+            </tr>
+        `;
+    }).join('');
+    tbody.innerHTML = rows;
+}
+
+function setChartTimeRange(range) {
+    currentTimeRange = range === '30d' ? '30d' : '24h';
+    const btn24 = document.getElementById('btnRange24h');
+    const btn30 = document.getElementById('btnRange30d');
+    if (btn24) btn24.classList.toggle('active', currentTimeRange === '24h');
+    if (btn30) btn30.classList.toggle('active', currentTimeRange === '30d');
+    renderHistoryChart(null, true);
+    renderHistoryTable();
 }
 
 function setChartMetricMode(mode) {
@@ -596,7 +1360,7 @@ function setChartMetricMode(mode) {
     const btnTds = document.getElementById('btnChartModeTds');
     if (btnEnv) btnEnv.classList.toggle('active', currentChartMode === 'env');
     if (btnTds) btnTds.classList.toggle('active', currentChartMode === 'tds');
-    renderHistoryChart(latestChartLogs, true);
+    renderHistoryChart(null, true);
 }
 
 function renderTelemetryAndThresholds(data, options = { isCachedHydration: false }) {
@@ -611,11 +1375,32 @@ function renderTelemetryAndThresholds(data, options = { isCachedHydration: false
         markConnectionSuccess();
     }
 
-    // 1. Update Tanaman & Target Ideal
+    // 1. Update Katalog Preset, Tanaman Aktif & Target Ideal
+    if (data.presets) {
+        syncPresetsCatalog(data.presets);
+    }
+
     if (data.threshold && data.active_preset) {
         const th = data.threshold;
         const pr = data.active_preset;
-        const friendlyName = data.active_preset_key === 'custom' ? 'Pengaturan Target Sendiri' : pr.name;
+        currentActivePresetKey = (data.active_preset_key && dynamicPresets[data.active_preset_key])
+            ? data.active_preset_key
+            : 'selada';
+        const activeCatalogItem = dynamicPresets[currentActivePresetKey] || pr;
+        const friendlyName = pr.name || activeCatalogItem.name;
+
+        latestActiveThreshold = {
+            min_ph: Number(th.min_ph || 5.5),
+            max_ph: Number(th.max_ph || 6.5),
+            min_tds: parseInt(th.min_tds || 350, 10),
+            max_tds: parseInt(th.max_tds || 500, 10),
+            min_temp: Number(th.min_temp || 18.0),
+            max_temp: Number(th.max_temp || 28.0)
+        };
+
+        const computedGrowth = data.growth
+            || evaluateGrowthStateJs(activeCatalogItem, th.planted_at || currentPlantedAt, th.growth_stage_auto !== false);
+        renderGrowthUI(computedGrowth);
 
         const presetLabelEl = document.getElementById('activePresetLabel');
         if (presetLabelEl) presetLabelEl.textContent = friendlyName;
@@ -623,7 +1408,7 @@ function renderTelemetryAndThresholds(data, options = { isCachedHydration: false
         const guideEl = document.getElementById('activePresetGuide');
         if (guideEl) {
             guideEl.textContent = pr.guide
-                || (PLANT_PRESETS[data.active_preset_key] ? PLANT_PRESETS[data.active_preset_key].guide : 'Rentang keasaman, nutrisi, dan suhu disesuaikan manual');
+                || (dynamicPresets[currentActivePresetKey] ? dynamicPresets[currentActivePresetKey].guide : 'Perawatan otomatis nutrisi, pH, dan suhu air hidroponik');
         }
 
         const heroPh = document.getElementById('heroCellPh');
@@ -665,51 +1450,10 @@ function renderTelemetryAndThresholds(data, options = { isCachedHydration: false
         const cellTemp = document.getElementById('dbCellTemp');
         if (cellTemp) cellTemp.textContent = `${th.min_temp}–${th.max_temp}°C`;
 
-        const activeTag = document.activeElement ? document.activeElement.id : '';
-        const inputsMap = {
-            inputMinPh: th.min_ph,
-            inputMaxPh: th.max_ph,
-            inputMinTds: th.min_tds,
-            inputMaxTds: th.max_tds,
-            inputMinTemp: th.min_temp,
-            inputMaxTemp: th.max_temp
-        };
-        Object.keys(inputsMap).forEach(id => {
-            const el = document.getElementById(id);
-            if (el && activeTag !== id) {
-                el.value = inputsMap[id];
-            }
-        });
-
-        const mapIds = {
-            selada:   { card: 'presetSelada',   badge: 'badgeStateSelada' },
-            stroberi: { card: 'presetStroberi', badge: 'badgeStateStroberi' },
-            pakcoy:   { card: 'presetPakcoy',   badge: 'badgeStatePakcoy' }
-        };
-        Object.keys(mapIds).forEach(key => {
-            const isAct = (key === data.active_preset_key);
-            const cardEl = document.getElementById(mapIds[key].card);
-            const badgeEl = document.getElementById(mapIds[key].badge);
-            if (cardEl) cardEl.classList.toggle('active', isAct);
-            if (badgeEl) {
-                badgeEl.className = isAct
-                    ? 'badge bg-success rounded-pill px-2 py-1'
-                    : 'badge bg-secondary-subtle text-secondary rounded-pill px-2 py-1';
-                badgeEl.textContent = isAct ? 'Dipakai' : 'Pilih';
-            }
-        });
-
-        const badgeCustom = document.getElementById('badgeStateCustom');
-        if (badgeCustom) {
-            const isCustom = data.active_preset_key === 'custom';
-            badgeCustom.className = isCustom
-                ? 'badge bg-success rounded-pill flex-shrink-0'
-                : 'badge bg-secondary-subtle text-secondary rounded-pill flex-shrink-0';
-            badgeCustom.textContent = isCustom ? 'Aktif' : 'Opsional';
-        }
+        renderPresetCards(currentActivePresetKey);
     }
 
-    // 2. Sinkronkan Peralatan Kebun (hanya 7 kolom kontrol yang valid)
+    // 2. Sinkronkan Peralatan Kebun, Jadwal Lampu (1B), & Pengingat Kuras Tandon (1C)
     if (data.controls) {
         const now = Date.now();
         ALLOWED_CONTROL_KEYS.forEach(k => {
@@ -719,7 +1463,7 @@ function renderTelemetryAndThresholds(data, options = { isCachedHydration: false
                 }
             }
         });
-        syncControlsUI(latestControlsState);
+        syncControlsUI(latestControlsState, data.photoperiod || null, data.tank_flush || null);
     }
 
     // 3. Pertahankan data sensor sebelumnya jika tidak ada data baru
@@ -739,8 +1483,8 @@ function renderTelemetryAndThresholds(data, options = { isCachedHydration: false
     if (tsEl) {
         const hhmm = data.created_at && String(data.created_at).length >= 16
             ? String(data.created_at).slice(11, 16) + ' WIB'
-            : (data.created_at || 'Menunggu data...');
-        tsEl.textContent = 'Diperbarui: ' + hhmm;
+            : '';
+        tsEl.textContent = hhmm;
     }
 
     // 5. Banner Perhatian Kebun & Chip Ringkasan Kesehatan di Hero
@@ -773,45 +1517,66 @@ function renderTelemetryAndThresholds(data, options = { isCachedHydration: false
     updateCardUI('cardBoxTemp', data.temp_tone, 'valTemp', data.temp_formatted, 'iconTemp', data.temp_icon, 'textTemp', data.temp_status);
     updateCardUI('cardBoxWater', data.water_tone, 'valWater', translateWaterLevel(data.water_level), 'iconWater', data.water_icon, 'textWater', data.water_status);
 
-    // 7. Update Grafik & Tabel Catatan Terakhir (5 Kolom Bersih)
+    // 7. Update Grafik (24 Jam / 1 Bulan) & Tabel Riwayat
     const chartData = Array.isArray(data.chart_logs) ? data.chart_logs : (Array.isArray(data.recent_logs) ? data.recent_logs : []);
     if (chartData.length > 0) {
-        renderHistoryChart(chartData, false);
+        latestChartLogs = chartData;
+    }
+    if (Array.isArray(data.daily_logs) && data.daily_logs.length > 0) {
+        latestDailyLogs = data.daily_logs;
+    }
+    if (Array.isArray(data.recent_logs) && data.recent_logs.length > 0) {
+        latestRecentLogs = data.recent_logs;
     }
 
-    if (Array.isArray(data.recent_logs) && data.recent_logs.length > 0) {
-        const tbody = document.getElementById('sensorLogTableBody');
-        if (tbody) {
-            const rows = [...data.recent_logs].reverse().map(row => {
-                const wl = String(row.water_level || '').trim().toLowerCase();
-                const badgeClass = wl === 'safe'
-                    ? 'bg-success-subtle text-success'
-                    : (wl === 'low' ? 'bg-warning-subtle text-warning-emphasis' : 'bg-danger-subtle text-danger');
-                const wlLabel = wl === 'safe' ? 'Aman' : (wl === 'low' ? 'Menipis' : (wl === 'empty' ? 'Habis' : row.water_level));
-                const timeStr = row.created_at ? String(row.created_at).slice(11, 16) || row.created_at : '-';
-                return `
-                    <tr>
-                        <td class="ps-2 text-muted fw-semibold">${timeStr}</td>
-                        <td class="fw-bold">${Number(row.ph_value).toFixed(2)}</td>
-                        <td>${row.tds_value} <small class="text-muted">ppm</small></td>
-                        <td>${Number(row.temperature).toFixed(1)}°C</td>
-                        <td class="pe-2"><span class="badge rounded-pill ${badgeClass}">${wlLabel}</span></td>
-                    </tr>
-                `;
-            }).join('');
-            tbody.innerHTML = rows;
-        }
-    }
+    renderHistoryChart(null, false);
+    renderHistoryTable();
 }
 
-function syncControlsUI(ctrl) {
+function syncControlsUI(ctrl, photoperiodOpt = null, tankFlushOpt = null) {
     const togglePump = document.getElementById('togglePompaAir');
     if (togglePump) togglePump.checked = Boolean(ctrl.pump_on);
     applyToggleVisual('PompaAir', Boolean(ctrl.pump_on));
 
-    const toggleLight = document.getElementById('toggleGrowLights');
-    if (toggleLight) toggleLight.checked = Boolean(ctrl.grow_light_on);
-    applyToggleVisual('GrowLights', Boolean(ctrl.grow_light_on));
+    const photo = photoperiodOpt || evaluatePhotoperiodJs(
+        ctrl.grow_light_auto !== false,
+        ctrl.light_on_hour ?? 6,
+        ctrl.light_off_hour ?? 20,
+        ctrl.grow_light_on
+    );
+    const effectiveLight = Boolean(photo.effective_light_on);
+
+    const statusLightEl = document.getElementById('statusGrowLights');
+    if (statusLightEl) {
+        statusLightEl.textContent = photo.status_text;
+        statusLightEl.className = `${(photo.grow_light_auto && effectiveLight) ? 'text-success' : 'text-muted'} fw-semibold d-block text-truncate`;
+    }
+
+    applyAutoPillUI('btnAutoLight', 'iconGrowLights', Boolean(photo.grow_light_auto));
+
+    const hoursWrap = document.getElementById('lightHoursWrap');
+    if (hoursWrap) {
+        hoursWrap.classList.toggle('is-manual-dim', !photo.grow_light_auto);
+    }
+
+    const cycleEl = document.getElementById('lightCycleNote');
+    if (cycleEl) {
+        const sp = cycleEl.querySelector('span');
+        if (sp) {
+            sp.textContent = photo.cycle_note;
+        } else {
+            cycleEl.textContent = photo.cycle_note;
+        }
+    }
+
+    const selOnH = document.getElementById('selectLightOnHour');
+    if (selOnH && document.activeElement !== selOnH && Number(selOnH.value) !== Number(photo.light_on_hour)) {
+        selOnH.value = String(photo.light_on_hour);
+    }
+    const selOffH = document.getElementById('selectLightOffHour');
+    if (selOffH && document.activeElement !== selOffH && Number(selOffH.value) !== Number(photo.light_off_hour)) {
+        selOffH.value = String(photo.light_off_hour);
+    }
 
     applyAutoPillUI('btnAutoDoser', 'iconNutrientDoser', Boolean(ctrl.nutrient_doser_auto));
     applyAutoPillUI('btnAutoPh', 'iconPhAdjuster', Boolean(ctrl.ph_adjuster_auto));
@@ -819,10 +1584,20 @@ function syncControlsUI(ctrl) {
     const heroEquipText = document.getElementById('heroEquipText');
     if (heroEquipText) {
         const parts = [ctrl.pump_on ? 'Pompa Menyala' : 'Pompa Mati'];
-        if (ctrl.grow_light_on) parts.push('Lampu ON');
+        if (photo.grow_light_auto) {
+            parts.push('Lampu Terjadwal');
+        } else if (effectiveLight) {
+            parts.push('Lampu ON');
+        }
         parts.push((ctrl.nutrient_doser_auto || ctrl.ph_adjuster_auto) ? 'Otomasi Aktif' : 'Mode Manual');
         heroEquipText.textContent = parts.join(' • ');
     }
+
+    const tf = tankFlushOpt || evaluateTankFlushJs(
+        ctrl.last_tank_flush_at || getTodayWibDateStr(),
+        ctrl.tank_flush_interval_days || 14
+    );
+    renderTankFlushUI(tf);
 
     const swAlert = document.getElementById('settingAlertPh');
     const iconAlert = document.getElementById('iconAlertPh');
@@ -920,16 +1695,25 @@ async function fetchLiveTelemetry(isManual = false) {
     }
 }
 
-async function savePresetDirectToSupabase(deviceId, presetObj) {
+async function savePresetDirectToSupabase(deviceId, presetObj, customPlantedAt = null, customStageAuto = null) {
+    const slug = String(presetObj.key || 'selada').trim().toLowerCase();
+    const dbPresetKey = ['selada', 'stroberi', 'pakcoy'].includes(slug) ? slug : 'custom';
+    const plantedYmd = customPlantedAt || currentPlantedAt || getTodayWibDateStr();
+    const stageAuto = customStageAuto !== null ? Boolean(customStageAuto) : currentGrowthStageAuto;
+    const growth = evaluateGrowthStateJs(presetObj, plantedYmd, stageAuto);
+
     await supabaseRestFetch('device_thresholds?on_conflict=device_id', 'POST', {
         device_id: deviceId,
-        preset_key: presetObj.key,
+        preset_key: dbPresetKey,
+        active_preset_slug: slug || 'selada',
         min_ph: presetObj.min_ph,
         max_ph: presetObj.max_ph,
-        min_tds: presetObj.min_tds,
-        max_tds: presetObj.max_tds,
+        min_tds: growth.target_min_tds,
+        max_tds: growth.target_max_tds,
         min_temp: presetObj.min_temp,
         max_temp: presetObj.max_temp,
+        planted_at: growth.planted_at,
+        growth_stage_auto: stageAuto,
         updated_at: new Date().toISOString()
     }, { 'Prefer': 'resolution=merge-duplicates,return=representation' });
     await fetchLiveTelemetry(true);
@@ -937,9 +1721,14 @@ async function savePresetDirectToSupabase(deviceId, presetObj) {
 
 async function selectPreset(plant) {
     const cfg = getConfig();
-    const chosen = PLANT_PRESETS[plant];
+    const chosen = dynamicPresets[plant];
     if (!chosen) return;
     const devId = cfg.deviceId || 'SG-LITE-001';
+    const prevKey = currentActivePresetKey;
+
+    currentActivePresetKey = plant;
+    renderPresetCards(plant);
+    renderGrowthUI(evaluateGrowthStateJs(chosen, currentPlantedAt, currentGrowthStageAuto));
 
     const syncBadge = document.getElementById('presetSyncStatusBadge');
     if (syncBadge) {
@@ -948,7 +1737,7 @@ async function selectPreset(plant) {
 
     try {
         if (cfg.mode === 'supabase') {
-            await savePresetDirectToSupabase(devId, chosen);
+            await savePresetDirectToSupabase(devId, chosen, currentPlantedAt, currentGrowthStageAuto);
         } else {
             try {
                 const formData = new URLSearchParams();
@@ -968,7 +1757,7 @@ async function selectPreset(plant) {
                 renderTelemetryAndThresholds(data);
             } catch (localErr) {
                 if (!hasSupabaseDirectConfig()) throw localErr;
-                await savePresetDirectToSupabase(devId, chosen);
+                await savePresetDirectToSupabase(devId, chosen, currentPlantedAt, currentGrowthStageAuto);
             }
         }
 
@@ -976,76 +1765,65 @@ async function selectPreset(plant) {
             syncBadge.innerHTML = '<i class="bi bi-check2-circle me-1"></i>Tersimpan';
         }
     } catch (err) {
+        currentActivePresetKey = prevKey;
+        renderPresetCards(prevKey);
         if (syncBadge) {
             syncBadge.innerHTML = '<i class="bi bi-exclamation-circle me-1"></i>Gagal';
         }
     }
 }
 
-async function saveCustomThreshold() {
+async function persistPlantingUpdate(options = {}) {
     const cfg = getConfig();
     const devId = cfg.deviceId || 'SG-LITE-001';
+    const activePreset = dynamicPresets[currentActivePresetKey] || BUILTIN_PRESETS.selada;
+
+    let nextPlantedAt = currentPlantedAt || getTodayWibDateStr();
+    if (options.reset_today) {
+        nextPlantedAt = getTodayWibDateStr();
+    } else if (options.stage_key) {
+        nextPlantedAt = resolvePlantedDateForStageJs(activePreset, options.stage_key);
+    } else if (options.planted_at) {
+        nextPlantedAt = String(options.planted_at).slice(0, 10);
+    }
+
+    const prevPlantedAt = currentPlantedAt;
+    const optimisticGrowth = evaluateGrowthStateJs(activePreset, nextPlantedAt, true);
+    renderGrowthUI(optimisticGrowth);
+
+    if (navigator.vibrate) {
+        try { navigator.vibrate(12); } catch (e) {}
+    }
+
     const syncBadge = document.getElementById('presetSyncStatusBadge');
-    const minPh = parseFloat(document.getElementById('inputMinPh').value);
-    const maxPh = parseFloat(document.getElementById('inputMaxPh').value);
-    const minTds = parseInt(document.getElementById('inputMinTds').value, 10);
-    const maxTds = parseInt(document.getElementById('inputMaxTds').value, 10);
-    const minTemp = parseFloat(document.getElementById('inputMinTemp').value);
-    const maxTemp = parseFloat(document.getElementById('inputMaxTemp').value);
-
-    if ([minPh, maxPh, minTds, maxTds, minTemp, maxTemp].some(v => Number.isNaN(v))) {
-        if (syncBadge) syncBadge.innerHTML = '<i class="bi bi-exclamation-triangle me-1"></i>Isi semua angka';
-        return;
-    }
-
-    if (minPh > maxPh || minTds > maxTds || minTemp > maxTemp) {
-        if (syncBadge) syncBadge.innerHTML = '<i class="bi bi-exclamation-triangle me-1"></i>Min > Maks!';
-        return;
-    }
-
     if (syncBadge) {
         syncBadge.innerHTML = '<i class="bi bi-arrow-repeat me-1"></i>Menyimpan...';
     }
 
-    const customObj = {
-        key: 'custom',
-        min_ph: minPh,
-        max_ph: maxPh,
-        min_tds: minTds,
-        max_tds: maxTds,
-        min_temp: minTemp,
-        max_temp: maxTemp
-    };
-
     try {
-        if (cfg.mode === 'supabase') {
-            await savePresetDirectToSupabase(devId, customObj);
+        if (cfg.mode === 'supabase' || !cfg.plantingUrl) {
+            await savePresetDirectToSupabase(devId, activePreset, optimisticGrowth.planted_at, true);
         } else {
             try {
-                const formData = new URLSearchParams();
-                formData.append('preset', 'custom');
-                formData.append('device_id', devId);
-                formData.append('min_ph', String(minPh));
-                formData.append('max_ph', String(maxPh));
-                formData.append('min_tds', String(minTds));
-                formData.append('max_tds', String(maxTds));
-                formData.append('min_temp', String(minTemp));
-                formData.append('max_temp', String(maxTemp));
-
-                const response = await fetchWithTimeout(cfg.presetUrl, {
+                const payload = {
+                    device_id: devId,
+                    growth_stage_auto: true,
+                    ...options
+                };
+                const res = await fetchWithTimeout(cfg.plantingUrl, {
                     method: 'POST',
                     headers: {
-                        'Content-Type': 'application/x-www-form-urlencoded',
+                        'Content-Type': 'application/json',
                         'Accept': 'application/json'
                     },
-                    body: formData.toString()
+                    body: JSON.stringify(payload)
                 }, 8000);
-                if (!response.ok) throw new Error('Custom save error');
-                const data = await response.json();
+                if (!res.ok) throw new Error('Planting update failed');
+                const data = await res.json();
                 renderTelemetryAndThresholds(data);
             } catch (localErr) {
                 if (!hasSupabaseDirectConfig()) throw localErr;
-                await savePresetDirectToSupabase(devId, customObj);
+                await savePresetDirectToSupabase(devId, activePreset, optimisticGrowth.planted_at, true);
             }
         }
 
@@ -1053,10 +1831,26 @@ async function saveCustomThreshold() {
             syncBadge.innerHTML = '<i class="bi bi-check2-circle me-1"></i>Tersimpan';
         }
     } catch (err) {
+        renderGrowthUI(evaluateGrowthStateJs(activePreset, prevPlantedAt, true));
         if (syncBadge) {
             syncBadge.innerHTML = '<i class="bi bi-exclamation-circle me-1"></i>Gagal';
         }
     }
+}
+
+function selectGrowthStage(stageKey) {
+    if (!['bibit', 'remaja', 'dewasa'].includes(stageKey)) return;
+    persistPlantingUpdate({ stage_key: stageKey });
+}
+
+function updatePlantedDateInput(dateVal) {
+    const clean = String(dateVal || '').trim().slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(clean)) return;
+    persistPlantingUpdate({ planted_at: clean });
+}
+
+function resetPlantingToday() {
+    persistPlantingUpdate({ reset_today: true });
 }
 
 function toggleAutoModeButton(event, fieldKey) {
@@ -1075,14 +1869,27 @@ function handleAutomationRowTap(event, fieldKey) {
     toggleActuatorControl(fieldKey, nextVal);
 }
 
-async function toggleActuatorControl(fieldKey, newVal) {
+async function persistControlsPatch(patchObj) {
     const cfg = getConfig();
     const devId = cfg.deviceId || 'SG-LITE-001';
-    const prevVal = latestControlsState[fieldKey];
-    const normalizedVal = fieldKey === 'poll_interval_ms' ? (parseInt(newVal, 10) || 5000) : Boolean(newVal);
+    const prevSnapshot = { ...latestControlsState };
+    const patchKeys = Object.keys(patchObj || {});
+    if (patchKeys.length === 0) return;
 
-    latestControlsState[fieldKey] = normalizedVal;
-    controlMutationLocks[fieldKey] = Date.now() + 5000;
+    const lockUntil = Date.now() + 5000;
+    patchKeys.forEach(k => {
+        if (ALLOWED_CONTROL_KEYS.includes(k)) {
+            latestControlsState[k] = patchObj[k];
+            controlMutationLocks[k] = lockUntil;
+        }
+    });
+
+    if (patchObj.grow_light_auto === true) {
+        const photo = evaluatePhotoperiodJs(true, latestControlsState.light_on_hour, latestControlsState.light_off_hour, latestControlsState.grow_light_on);
+        latestControlsState.grow_light_on = photo.effective_light_on;
+        controlMutationLocks.grow_light_on = lockUntil;
+    }
+
     syncControlsUI(latestControlsState);
 
     if (navigator.vibrate) {
@@ -1106,6 +1913,7 @@ async function toggleActuatorControl(fieldKey, newVal) {
                 ...cleanPayload,
                 updated_at: new Date().toISOString()
             }, { 'Prefer': 'resolution=merge-duplicates,return=representation' }, controller.signal);
+            await fetchLiveTelemetry(true);
         } else {
             try {
                 const res = await fetchWithTimeout(cfg.controlUrl, {
@@ -1114,12 +1922,13 @@ async function toggleActuatorControl(fieldKey, newVal) {
                         'Content-Type': 'application/json',
                         'Accept': 'application/json'
                     },
-                    body: JSON.stringify(cleanPayload),
+                    body: JSON.stringify({ ...cleanPayload, ...patchObj }),
                     signal: controller.signal
                 }, 7000);
                 if (!res.ok) throw new Error('Control update failed');
                 const data = await res.json();
-                controlMutationLocks[fieldKey] = 0;
+                patchKeys.forEach(k => { controlMutationLocks[k] = 0; });
+                controlMutationLocks.grow_light_on = 0;
                 renderTelemetryAndThresholds(data);
             } catch (localErr) {
                 if (controller.signal.aborted) throw localErr;
@@ -1128,19 +1937,72 @@ async function toggleActuatorControl(fieldKey, newVal) {
                     ...cleanPayload,
                     updated_at: new Date().toISOString()
                 }, { 'Prefer': 'resolution=merge-duplicates,return=representation' }, controller.signal);
+                await fetchLiveTelemetry(true);
             }
         }
 
-        controlMutationLocks[fieldKey] = Date.now() + 1000;
+        const shortLock = Date.now() + 1000;
+        patchKeys.forEach(k => { controlMutationLocks[k] = shortLock; });
         markConnectionSuccess();
         if (badge) badge.innerHTML = '<i class="bi bi-check2-circle me-1"></i>Tersimpan';
     } catch (err) {
         if (err && err.name === 'AbortError') return;
-        controlMutationLocks[fieldKey] = 0;
-        latestControlsState[fieldKey] = prevVal;
+        patchKeys.forEach(k => { controlMutationLocks[k] = 0; });
+        latestControlsState = prevSnapshot;
         syncControlsUI(latestControlsState);
         if (badge) badge.innerHTML = '<i class="bi bi-exclamation-circle me-1"></i>Gagal';
     }
+}
+
+async function toggleActuatorControl(fieldKey, newVal) {
+    let normalizedVal = Boolean(newVal);
+    if (fieldKey === 'poll_interval_ms') {
+        normalizedVal = parseInt(newVal, 10) || 5000;
+    } else if (fieldKey === 'tank_flush_interval_days') {
+        normalizedVal = parseInt(newVal, 10) || 14;
+    }
+    return persistControlsPatch({ [fieldKey]: normalizedVal });
+}
+
+function updateLightScheduleHours() {
+    const selOn = document.getElementById('selectLightOnHour');
+    const selOff = document.getElementById('selectLightOffHour');
+    const onH = selOn ? Math.max(0, Math.min(23, parseInt(selOn.value, 10) || 0)) : 6;
+    const offH = selOff ? Math.max(0, Math.min(23, parseInt(selOff.value, 10) || 0)) : 20;
+
+    persistControlsPatch({
+        light_on_hour: onH,
+        light_off_hour: offH,
+        grow_light_auto: true
+    });
+}
+
+function updateFlushIntervalDays(daysVal) {
+    const parsed = parseInt(daysVal, 10) || 14;
+    persistControlsPatch({ tank_flush_interval_days: parsed });
+}
+
+function updateLastFlushDateInput(dateVal) {
+    const clean = String(dateVal || '').trim().slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(clean)) return;
+    persistControlsPatch({ last_tank_flush_at: clean });
+}
+
+function markTankFlushedToday() {
+    persistControlsPatch({
+        last_tank_flush_at: getTodayWibDateStr(),
+        reset_tank_flush: true
+    });
+}
+
+function openTankFlushPanel() {
+    switchScreen('screen-settings');
+    setTimeout(() => {
+        const flushCard = document.getElementById('cardTankFlush');
+        if (flushCard) {
+            flushCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+    }, 90);
 }
 
 function changePollingInterval(ms, persistToServer = false) {
@@ -1160,11 +2022,15 @@ async function simulateSensorReading(scenario) {
     const simLabel = document.getElementById('simStatusLabel');
     if (simLabel) simLabel.textContent = 'Menerapkan...';
 
+    const midPh = (latestActiveThreshold.min_ph + latestActiveThreshold.max_ph) / 2;
+    const midTds = Math.round((latestActiveThreshold.min_tds + latestActiveThreshold.max_tds) / 2);
+    const midTemp = (latestActiveThreshold.min_temp + latestActiveThreshold.max_temp) / 2;
+
     let sample = {
         device_id: cfg.deviceId || 'SG-LITE-001',
-        ph_value: Number((5.95 + Math.random() * 0.25).toFixed(2)),
-        tds_value: Math.round(640 + Math.random() * 50),
-        temperature: Number((24.1 + Math.random() * 1.2).toFixed(2)),
+        ph_value: Number((midPh + (Math.random() - 0.5) * 0.16).toFixed(2)),
+        tds_value: Math.max(100, Math.round(midTds + (Math.random() - 0.5) * 30)),
+        temperature: Number((midTemp + (Math.random() - 0.5) * 0.8).toFixed(2)),
         water_level: 'Safe'
     };
 

@@ -4,78 +4,27 @@ namespace App\Controllers;
 
 use App\Libraries\SupabaseClient;
 use App\Models\ControlModel;
+use App\Models\PresetModel;
 use App\Models\SensorModel;
 use App\Models\ThresholdModel;
 
 class Home extends BaseController
 {
     /**
-     * Daftar Preset Tanaman Hidroponik beserta nilai batas ambang (Threshold) masing-masing.
+     * Deteksi preset yang sedang aktif berdasarkan active_preset_slug, preset_key, atau kecocokan nilai.
      *
-     * @return array<string, array<string, mixed>>
+     * @param array<string, array<string, mixed>> $presets
      */
-    private function getPlantPresets(): array
+    private function detectActivePresetKey(?string $savedKey, array $presets, float $minPh, float $maxPh, int $minTds, int $maxTds): string
     {
-        return [
-            'selada' => [
-                'key'      => 'selada',
-                'tag'      => 'Selada',
-                'name'     => 'Selada Hidroponik',
-                'guide'    => 'Estimasi panen 30–35 hari • Nutrisi ringan & suhu sejuk',
-                'min_ph'   => 5.50,
-                'max_ph'   => 6.50,
-                'min_tds'  => 500,
-                'max_tds'  => 800,
-                'min_temp' => 18.00,
-                'max_temp' => 28.00,
-                'desc'     => 'Sistem otomatis mengatur takaran nutrisi, keasaman air, dan suhu agar selalu pas untuk tanaman Selada Anda.',
-            ],
-            'stroberi' => [
-                'key'      => 'stroberi',
-                'tag'      => 'Stroberi',
-                'name'     => 'Stroberi Hidroponik',
-                'guide'    => 'Estimasi panen 60–75 hari • Nutrisi tinggi & air sejuk',
-                'min_ph'   => 5.50,
-                'max_ph'   => 6.20,
-                'min_tds'  => 1200,
-                'max_tds'  => 1500,
-                'min_temp' => 16.00,
-                'max_temp' => 25.00,
-                'desc'     => 'Sistem otomatis mengatur takaran nutrisi, keasaman air, dan suhu agar selalu pas untuk tanaman Stroberi Anda.',
-            ],
-            'pakcoy' => [
-                'key'      => 'pakcoy',
-                'tag'      => 'Pakcoy',
-                'name'     => 'Pakcoy Hidroponik',
-                'guide'    => 'Estimasi panen 25–30 hari • Pertumbuhan daun cepat',
-                'min_ph'   => 6.00,
-                'max_ph'   => 6.80,
-                'min_tds'  => 1000,
-                'max_tds'  => 1400,
-                'min_temp' => 18.00,
-                'max_temp' => 28.00,
-                'desc'     => 'Sistem otomatis mengatur takaran nutrisi, keasaman air, dan suhu agar selalu pas untuk tanaman Pakcoy Anda.',
-            ],
-        ];
-    }
-
-    /**
-     * Deteksi preset yang sedang aktif berdasarkan preset_key atau kecocokan nilai di device_thresholds.
-     */
-    private function detectActivePresetKey(?string $savedKey, float $minPh, float $maxPh, int $minTds, int $maxTds): string
-    {
-        $presets = $this->getPlantPresets();
         if ($savedKey !== null && isset($presets[$savedKey])) {
             return $savedKey;
-        }
-        if ($savedKey === 'custom') {
-            return 'custom';
         }
 
         foreach ($presets as $key => $preset) {
             if (
-                abs($minPh - $preset['min_ph']) < 0.05 &&
-                abs($maxPh - $preset['max_ph']) < 0.05 &&
+                abs($minPh - (float) $preset['min_ph']) < 0.05 &&
+                abs($maxPh - (float) $preset['max_ph']) < 0.05 &&
                 $minTds === (int) $preset['min_tds'] &&
                 $maxTds === (int) $preset['max_tds']
             ) {
@@ -83,7 +32,7 @@ class Home extends BaseController
             }
         }
 
-        return 'custom';
+        return 'selada';
     }
 
     /**
@@ -117,9 +66,12 @@ class Home extends BaseController
     private function buildTelemetryData(string $deviceId = 'SG-LITE-001'): array
     {
         $controlModel = new ControlModel();
+        $presetModel  = new PresetModel();
+        $presets      = PresetModel::getBuiltinPresets();
         $thresholdRow = null;
         $controlsObj  = $controlModel->getDefaults($deviceId);
         $chart_logs   = [];
+        $daily_logs   = [];
         $db_online    = true;
 
         if (SupabaseClient::canUseDirectDatabase()) {
@@ -127,9 +79,11 @@ class Home extends BaseController
             $thresholdModel = new ThresholdModel();
 
             try {
+                $presets      = $presetModel->getActivePresets($deviceId);
                 $thresholdRow = $thresholdModel->getByDevice($deviceId);
                 $controlsObj  = $controlModel->getByDevice($deviceId);
                 $chart_logs   = $sensorModel->getRecentLogs($deviceId, 24);
+                $daily_logs   = $sensorModel->getDailyHistoryLogs($deviceId, 30);
             } catch (\Throwable $e) {
                 $db_online = false;
             }
@@ -140,6 +94,17 @@ class Home extends BaseController
                 $bundle = $client->rpc('get_dashboard_state', ['p_device_id' => $deviceId], 'GET');
 
                 if (is_array($bundle)) {
+                    if (isset($bundle['presets']) && is_array($bundle['presets'])) {
+                        foreach ($bundle['presets'] as $rawPreset) {
+                            if (is_array($rawPreset)) {
+                                $norm = PresetModel::normalizePresetArray($rawPreset);
+                                if (! empty($norm['is_builtin']) && $norm['key'] !== '' && $norm['key'] !== 'custom') {
+                                    $presets[$norm['key']] = $norm;
+                                }
+                            }
+                        }
+                    }
+
                     if (isset($bundle['threshold']) && is_array($bundle['threshold'])) {
                         $t                     = (object) $bundle['threshold'];
                         $t->updated_at         = SupabaseClient::formatLocalTimestamp(isset($t->updated_at) ? (string) $t->updated_at : null);
@@ -147,17 +112,7 @@ class Home extends BaseController
                     }
 
                     if (isset($bundle['controls']) && is_array($bundle['controls'])) {
-                        $c = $bundle['controls'];
-                        $controlsObj = (object) [
-                            'pump_on'               => ! empty($c['pump_on']),
-                            'grow_light_on'         => ! empty($c['grow_light_on']),
-                            'nutrient_doser_auto'   => ! empty($c['nutrient_doser_auto']),
-                            'ph_adjuster_auto'      => ! empty($c['ph_adjuster_auto']),
-                            'alert_extreme_enabled' => ! empty($c['alert_extreme_enabled']),
-                            'auto_cutoff_pump'      => ! empty($c['auto_cutoff_pump']),
-                            'poll_interval_ms'      => isset($c['poll_interval_ms']) ? (int) $c['poll_interval_ms'] : 5000,
-                            'updated_at'            => SupabaseClient::formatLocalTimestamp(isset($c['updated_at']) ? (string) $c['updated_at'] : null),
-                        ];
+                        $controlsObj = $controlModel->normalizeRow((object) $bundle['controls'], $deviceId);
                     }
 
                     if (isset($bundle['logs']) && is_array($bundle['logs'])) {
@@ -177,6 +132,25 @@ class Home extends BaseController
                             ];
                         }
                     }
+
+                    if (isset($bundle['daily_logs']) && is_array($bundle['daily_logs'])) {
+                        $revDaily = array_reverse($bundle['daily_logs']);
+                        foreach ($revDaily as $rawDay) {
+                            if (! is_array($rawDay)) {
+                                continue;
+                            }
+                            $daily_logs[] = (object) [
+                                'log_date'     => (string) ($rawDay['log_date'] ?? ''),
+                                'avg_ph'       => isset($rawDay['avg_ph']) ? round((float) $rawDay['avg_ph'], 2) : 0.0,
+                                'min_ph'       => isset($rawDay['min_ph']) ? round((float) $rawDay['min_ph'], 2) : 0.0,
+                                'max_ph'       => isset($rawDay['max_ph']) ? round((float) $rawDay['max_ph'], 2) : 0.0,
+                                'avg_tds'      => isset($rawDay['avg_tds']) ? (int) $rawDay['avg_tds'] : 0,
+                                'avg_temp'     => isset($rawDay['avg_temp']) ? round((float) $rawDay['avg_temp'], 2) : 0.0,
+                                'water_level'  => trim((string) ($rawDay['water_level'] ?? 'Safe')),
+                                'sample_count' => isset($rawDay['sample_count']) ? (int) $rawDay['sample_count'] : 1,
+                            ];
+                        }
+                    }
                 } else {
                     $db_online = false;
                 }
@@ -192,31 +166,75 @@ class Home extends BaseController
         $min_temp             = $thresholdRow ? (float) $thresholdRow->min_temp : 18.00;
         $max_temp             = $thresholdRow ? (float) $thresholdRow->max_temp : 28.00;
         $threshold_updated_at = $thresholdRow->updated_at ?? null;
-        $saved_preset_key     = isset($thresholdRow->preset_key) ? strtolower((string) $thresholdRow->preset_key) : null;
+        $planted_at           = ($thresholdRow && isset($thresholdRow->planted_at)) ? (string) $thresholdRow->planted_at : null;
+        $growth_stage_auto    = ($thresholdRow && isset($thresholdRow->growth_stage_auto))
+            ? filter_var($thresholdRow->growth_stage_auto, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? true
+            : true;
 
-        $presets           = $this->getPlantPresets();
-        $active_preset_key = $this->detectActivePresetKey($saved_preset_key, $min_ph, $max_ph, $min_tds, $max_tds);
-        $active_preset     = $presets[$active_preset_key] ?? [
-            'key'      => 'custom',
-            'tag'      => 'Pengaturan Sendiri',
-            'name'     => 'Pengaturan Target Sendiri',
-            'guide'    => 'Rentang keasaman, nutrisi, dan suhu disesuaikan manual',
-            'min_ph'   => $min_ph,
-            'max_ph'   => $max_ph,
-            'min_tds'  => $min_tds,
-            'max_tds'  => $max_tds,
-            'min_temp' => $min_temp,
-            'max_temp' => $max_temp,
-            'desc'     => sprintf(
-                'Target khusus aktif: pH %.2f–%.2f, nutrisi %d–%d ppm, dan suhu %.1f–%.1f°C.',
-                $min_ph,
-                $max_ph,
-                $min_tds,
-                $max_tds,
-                $min_temp,
-                $max_temp
-            ),
-        ];
+        $saved_slug = null;
+        if ($thresholdRow) {
+            $rawSlug    = $thresholdRow->active_preset_slug ?? $thresholdRow->preset_key ?? null;
+            $saved_slug = $rawSlug !== null ? strtolower(trim((string) $rawSlug)) : null;
+        }
+
+        $active_preset_key = $this->detectActivePresetKey($saved_slug, $presets, $min_ph, $max_ph, $min_tds, $max_tds);
+        $active_preset     = $presets[$active_preset_key] ?? reset($presets);
+
+        // Evaluasi Hari Setelah Tanam (HST), Fase Pertumbuhan, & Target Nutrisi Bertahap
+        $growth = PresetModel::evaluateGrowthState($active_preset, $planted_at, $growth_stage_auto);
+        if ($growth_stage_auto) {
+            $stageMinTds = (int) $growth['target_min_tds'];
+            $stageMaxTds = (int) $growth['target_max_tds'];
+
+            if ($db_online && $thresholdRow && ($min_tds !== $stageMinTds || $max_tds !== $stageMaxTds)) {
+                try {
+                    $syncModel = new ThresholdModel();
+                    $syncModel->updateDeviceThreshold($deviceId, [
+                        'key'               => $active_preset_key,
+                        'min_ph'            => $min_ph,
+                        'max_ph'            => $max_ph,
+                        'min_tds'           => $stageMinTds,
+                        'max_tds'           => $stageMaxTds,
+                        'min_temp'          => $min_temp,
+                        'max_temp'          => $max_temp,
+                        'planted_at'        => $growth['planted_at'],
+                        'growth_stage_auto' => true,
+                    ]);
+                } catch (\Throwable $e) {
+                    // Abaikan jika sinkronisasi latar belakang sibuk
+                }
+            }
+
+            $min_tds = $stageMinTds;
+            $max_tds = $stageMaxTds;
+        }
+
+        // Evaluasi Fitur 1B (Jadwal Otomatis Lampu Tanam) & Fitur 1C (Pengingat Kuras Air Tandon)
+        $photoperiod = ControlModel::evaluatePhotoperiod(
+            (bool) $controlsObj->grow_light_auto,
+            (int) $controlsObj->light_on_hour,
+            (int) $controlsObj->light_off_hour,
+            (bool) $controlsObj->grow_light_on
+        );
+
+        if ($controlsObj->grow_light_auto && (bool) $controlsObj->grow_light_on !== (bool) $photoperiod['effective_light_on']) {
+            $controlsObj->grow_light_on = (bool) $photoperiod['effective_light_on'];
+            if ($db_online) {
+                try {
+                    $controlModel->updateControls($deviceId, [
+                        'grow_light_auto' => true,
+                        'grow_light_on'   => $controlsObj->grow_light_on,
+                    ]);
+                } catch (\Throwable $e) {
+                    // Abaikan jika sinkronisasi jadwal lampu latar belakang sedang sibuk
+                }
+            }
+        }
+
+        $tank_flush = ControlModel::evaluateTankFlush(
+            (string) $controlsObj->last_tank_flush_at,
+            (int) $controlsObj->tank_flush_interval_days
+        );
 
         $data_terbaru = ! empty($chart_logs) ? $chart_logs[count($chart_logs) - 1] : null;
         $recent_logs  = array_slice($chart_logs, -10);
@@ -319,6 +337,10 @@ class Home extends BaseController
             $water_icon   = 'bi-droplet-fill';
         }
 
+        if (! empty($tank_flush['is_due'])) {
+            $alerts[] = 'Waktunya ganti air tandon (sudah ' . $tank_flush['days_since'] . ' hari) agar sayur tetap segar';
+        }
+
         return [
             'db_online'         => $db_online,
             'has_data'          => $has_data,
@@ -328,24 +350,34 @@ class Home extends BaseController
             'presets'           => $presets,
             'active_preset_key' => $active_preset_key,
             'active_preset'     => $active_preset,
+            'growth'            => $growth,
+            'photoperiod'       => $photoperiod,
+            'tank_flush'        => $tank_flush,
             'threshold'         => [
-                'min_ph'     => number_format($min_ph, 2, '.', ''),
-                'max_ph'     => number_format($max_ph, 2, '.', ''),
-                'min_tds'    => $min_tds,
-                'max_tds'    => $max_tds,
-                'min_temp'   => number_format($min_temp, 1, '.', ''),
-                'max_temp'   => number_format($max_temp, 1, '.', ''),
-                'updated_at' => $threshold_updated_at,
+                'min_ph'            => number_format($min_ph, 2, '.', ''),
+                'max_ph'            => number_format($max_ph, 2, '.', ''),
+                'min_tds'           => $min_tds,
+                'max_tds'           => $max_tds,
+                'min_temp'          => number_format($min_temp, 1, '.', ''),
+                'max_temp'          => number_format($max_temp, 1, '.', ''),
+                'planted_at'        => $growth['planted_at'],
+                'growth_stage_auto' => $growth_stage_auto,
+                'updated_at'        => $threshold_updated_at,
             ],
             'controls'          => [
-                'pump_on'               => (bool) $controlsObj->pump_on,
-                'grow_light_on'         => (bool) $controlsObj->grow_light_on,
-                'nutrient_doser_auto'   => (bool) $controlsObj->nutrient_doser_auto,
-                'ph_adjuster_auto'      => (bool) $controlsObj->ph_adjuster_auto,
-                'alert_extreme_enabled' => (bool) $controlsObj->alert_extreme_enabled,
-                'auto_cutoff_pump'      => (bool) $controlsObj->auto_cutoff_pump,
-                'poll_interval_ms'      => (int) $controlsObj->poll_interval_ms,
-                'updated_at'            => $controlsObj->updated_at,
+                'pump_on'                  => (bool) $controlsObj->pump_on,
+                'grow_light_on'            => (bool) $controlsObj->grow_light_on,
+                'grow_light_auto'          => (bool) $controlsObj->grow_light_auto,
+                'light_on_hour'            => (int) $controlsObj->light_on_hour,
+                'light_off_hour'           => (int) $controlsObj->light_off_hour,
+                'nutrient_doser_auto'      => (bool) $controlsObj->nutrient_doser_auto,
+                'ph_adjuster_auto'         => (bool) $controlsObj->ph_adjuster_auto,
+                'alert_extreme_enabled'    => (bool) $controlsObj->alert_extreme_enabled,
+                'auto_cutoff_pump'         => (bool) $controlsObj->auto_cutoff_pump,
+                'poll_interval_ms'         => (int) $controlsObj->poll_interval_ms,
+                'tank_flush_interval_days' => (int) $controlsObj->tank_flush_interval_days,
+                'last_tank_flush_at'       => (string) $controlsObj->last_tank_flush_at,
+                'updated_at'               => $controlsObj->updated_at,
             ],
             'alerts'            => $alerts,
             'ph_value'          => $ph_value,
@@ -368,6 +400,7 @@ class Home extends BaseController
             'water_icon'        => $water_icon,
             'recent_logs'       => $recent_logs,
             'chart_logs'        => $chart_logs,
+            'daily_logs'        => $daily_logs,
         ];
     }
 
@@ -463,48 +496,36 @@ class Home extends BaseController
         $presetKey     = strtolower(trim((string) ($payload['preset'] ?? 'selada')));
         $deviceId      = trim((string) ($payload['device_id'] ?? $defaultDevice));
 
-        $presets = $this->getPlantPresets();
+        $presetModel = new PresetModel();
+        $presets     = $presetModel->getActivePresets($deviceId);
 
-        if ($presetKey === 'custom') {
-            $minPh   = round((float) ($payload['min_ph'] ?? 5.50), 2);
-            $maxPh   = round((float) ($payload['max_ph'] ?? 6.50), 2);
-            $minTds  = (int) ($payload['min_tds'] ?? 500);
-            $maxTds  = (int) ($payload['max_tds'] ?? 800);
-            $minTemp = round((float) ($payload['min_temp'] ?? 18.0), 2);
-            $maxTemp = round((float) ($payload['max_temp'] ?? 28.0), 2);
-
-            if ($minPh > $maxPh || $minTds > $maxTds || $minTemp > $maxTemp) {
-                return $this->response->setStatusCode(422)->setJSON([
-                    'success' => false,
-                    'message' => 'Nilai batas minimum tidak boleh lebih besar dari batas maksimum.',
-                ]);
-            }
-
-            $chosen = [
-                'key'      => 'custom',
-                'tag'      => '[ CUSTOM ]',
-                'name'     => 'Kustom Manual',
-                'min_ph'   => $minPh,
-                'max_ph'   => $maxPh,
-                'min_tds'  => $minTds,
-                'max_tds'  => $maxTds,
-                'min_temp' => $minTemp,
-                'max_temp' => $maxTemp,
-            ];
-        } elseif (isset($presets[$presetKey])) {
-            $chosen = $presets[$presetKey];
-        } else {
+        if (! isset($presets[$presetKey])) {
             return $this->response->setStatusCode(400)->setJSON([
                 'success' => false,
-                'message' => 'Preset tanaman tidak dikenali.',
+                'message' => 'Preset tanaman tidak ditemukan dalam katalog riset.',
             ]);
         }
 
+        $chosen         = $presets[$presetKey];
         $headerToken    = $this->request->getHeaderLine('X-SmartGrow-Token') ?: ($payload['device_token'] ?? null);
         $thresholdModel = new ThresholdModel();
         $updated        = false;
 
         try {
+            $curRow    = $thresholdModel->getByDevice($deviceId);
+            $plantedAt = isset($payload['planted_at'])
+                ? (string) $payload['planted_at']
+                : ($curRow->planted_at ?? null);
+            $stageAuto = array_key_exists('growth_stage_auto', $payload)
+                ? filter_var($payload['growth_stage_auto'], FILTER_VALIDATE_BOOLEAN)
+                : ($curRow->growth_stage_auto ?? true);
+
+            $growth                      = PresetModel::evaluateGrowthState($chosen, $plantedAt, $stageAuto);
+            $chosen['min_tds']           = (int) $growth['target_min_tds'];
+            $chosen['max_tds']           = (int) $growth['target_max_tds'];
+            $chosen['planted_at']        = $growth['planted_at'];
+            $chosen['growth_stage_auto'] = $stageAuto;
+
             $updated = $thresholdModel->updateDeviceThreshold(
                 $deviceId,
                 $chosen,
@@ -524,6 +545,73 @@ class Home extends BaseController
         return $this->response->setJSON($telemetry);
     }
 
+    /**
+     * Endpoint untuk mengatur Tanggal Mulai Tanam / Fase Umur Tanam (HST) & mereset sesi tanam baru.
+     */
+    public function updatePlanting()
+    {
+        $payload       = $this->getRequestPayload();
+        $defaultDevice = (string) env('SMARTGROW_DEVICE_ID', 'SG-LITE-001');
+        $deviceId      = trim((string) ($payload['device_id'] ?? $defaultDevice));
+        $headerToken   = $this->request->getHeaderLine('X-SmartGrow-Token') ?: ($payload['device_token'] ?? null);
+
+        $presetModel    = new PresetModel();
+        $thresholdModel = new ThresholdModel();
+
+        try {
+            $presets = $presetModel->getActivePresets($deviceId);
+            $curRow  = $thresholdModel->getByDevice($deviceId);
+
+            $curSlug = $curRow ? strtolower(trim((string) ($curRow->active_preset_slug ?? $curRow->preset_key ?? 'selada'))) : 'selada';
+            if (! isset($presets[$curSlug])) {
+                $curSlug = 'selada';
+            }
+            $chosen = $presets[$curSlug];
+
+            $stageAuto = array_key_exists('growth_stage_auto', $payload)
+                ? (filter_var($payload['growth_stage_auto'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? true)
+                : ($curRow->growth_stage_auto ?? true);
+
+            $stageKey   = isset($payload['stage_key']) ? strtolower(trim((string) $payload['stage_key'])) : '';
+            $resetToday = ! empty($payload['reset_today']);
+
+            if ($resetToday) {
+                $plantedAt  = PresetModel::resolvePlantedDateForStage($chosen, 'bibit');
+                $stageAuto  = true;
+            } elseif (in_array($stageKey, ['bibit', 'remaja', 'dewasa'], true)) {
+                $plantedAt = PresetModel::resolvePlantedDateForStage($chosen, $stageKey);
+                $stageAuto = true;
+            } elseif (! empty($payload['planted_at'])) {
+                $plantedAt = substr(trim((string) $payload['planted_at']), 0, 10);
+            } else {
+                $plantedAt = $curRow->planted_at ?? null;
+            }
+
+            $growth                      = PresetModel::evaluateGrowthState($chosen, $plantedAt, $stageAuto);
+            $chosen['min_tds']           = (int) $growth['target_min_tds'];
+            $chosen['max_tds']           = (int) $growth['target_max_tds'];
+            $chosen['planted_at']        = $growth['planted_at'];
+            $chosen['growth_stage_auto'] = $stageAuto;
+
+            $updated = $thresholdModel->updateDeviceThreshold(
+                $deviceId,
+                $chosen,
+                is_string($headerToken) ? $headerToken : null
+            );
+        } catch (\Throwable $e) {
+            return $this->response->setStatusCode(500)->setJSON([
+                'success' => false,
+                'message' => 'Gagal memperbarui umur tanam: ' . $e->getMessage(),
+            ]);
+        }
+
+        $telemetry                    = $this->buildTelemetryData($deviceId);
+        $telemetry['success']         = true;
+        $telemetry['planting_synced'] = $updated;
+
+        return $this->response->setJSON($telemetry);
+    }
+
     public function updateControl()
     {
         $payload       = $this->getRequestPayload();
@@ -533,11 +621,17 @@ class Home extends BaseController
         $allowedKeys = [
             'pump_on',
             'grow_light_on',
+            'grow_light_auto',
+            'light_on_hour',
+            'light_off_hour',
             'nutrient_doser_auto',
             'ph_adjuster_auto',
             'alert_extreme_enabled',
             'auto_cutoff_pump',
             'poll_interval_ms',
+            'tank_flush_interval_days',
+            'last_tank_flush_at',
+            'reset_tank_flush',
         ];
 
         $changes = [];

@@ -30,14 +30,14 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Create .env from repository secrets (or defaults)
+      - name: Create .env from repository secrets
         run: |
           cat <<EOF > .env
           CI_ENVIRONMENT = production
-          SUPABASE_URL = '${{ secrets.SUPABASE_URL || 'https://wkpyoywawqqgokcnegvg.supabase.co' }}'
-          SUPABASE_PUBLISHABLE_KEY = '${{ secrets.SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_9KE6wt3fLBDQF0DXHcT7Ng_CSej32eB' }}'
+          SUPABASE_URL = '${{ secrets.SUPABASE_URL }}'
+          SUPABASE_PUBLISHABLE_KEY = '${{ secrets.SUPABASE_PUBLISHABLE_KEY }}'
           SMARTGROW_DEVICE_ID = '${{ secrets.SMARTGROW_DEVICE_ID || 'SG-LITE-001' }}'
-          SMARTGROW_DEVICE_TOKEN = '${{ secrets.SMARTGROW_DEVICE_TOKEN || 'sg-iot-token-2026-lite001' }}'
+          SMARTGROW_DEVICE_TOKEN = '${{ secrets.SMARTGROW_DEVICE_TOKEN }}'
           EOF
 
       - name: Build Mobile Web Assets & Sync Capacitor Android
