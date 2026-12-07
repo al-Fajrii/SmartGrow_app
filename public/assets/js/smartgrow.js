@@ -132,6 +132,8 @@ function getConfig() {
         deviceId: 'SG-LITE-001',
         telemetryUrl: '/api/telemetry',
         presetUrl: '/api/preset',
+        presetSaveUrl: '/api/preset/save',
+        presetDeleteUrl: '/api/preset/delete',
         plantingUrl: '/api/planting',
         controlUrl: '/api/control',
         swUrl: '/sw.js',
@@ -441,15 +443,24 @@ function escapeHtml(str) {
         .replace(/'/g, '&#39;');
 }
 
+function toBoolJs(val, defaultVal = false) {
+    if (typeof val === 'boolean') return val;
+    if (val === null || val === undefined) return defaultVal;
+    if (typeof val === 'number') return val === 1;
+    const s = String(val).trim().toLowerCase();
+    if (['1', 'true', 't', 'yes', 'on'].includes(s)) return true;
+    if (['0', 'false', 'f', 'no', 'off'].includes(s)) return false;
+    return defaultVal;
+}
+
 function normalizePresetItem(raw) {
     if (!raw || typeof raw !== 'object') return null;
     const key = String(raw.preset_key || raw.key || '').trim().toLowerCase();
     if (!key || key === 'custom') return null;
+    if (toBoolJs(raw.is_deleted, false)) return null;
 
-    const isBuiltin = Boolean(raw.is_builtin) || ['selada', 'stroberi', 'pakcoy'].includes(key);
-    if (!isBuiltin) return null;
-
-    const fallback = BUILTIN_PRESETS[key] || null;
+    const isBuiltin = ['selada', 'stroberi', 'pakcoy'].includes(key) || toBoolJs(raw.is_builtin, false);
+    const fallback = isBuiltin ? (BUILTIN_PRESETS[key] || null) : null;
     const name = String(raw.name || raw.tag || (fallback ? fallback.name : key)).trim();
     const tag = String(raw.tag || name).trim();
     const minPh = Number(raw.min_ph ?? (fallback ? fallback.min_ph : 5.50));
@@ -458,7 +469,7 @@ function normalizePresetItem(raw) {
     const maxTds = parseInt(raw.max_tds ?? (fallback ? fallback.max_tds : 800), 10);
     const minTemp = Number(raw.min_temp ?? (fallback ? fallback.min_temp : 18.0));
     const maxTemp = Number(raw.max_temp ?? (fallback ? fallback.max_temp : 28.0));
-    const harvestDays = Math.max(7, parseInt(raw.harvest_days ?? (fallback ? fallback.harvest_days : 32), 10));
+    const harvestDays = Math.max(7, parseInt(raw.harvest_days ?? (fallback ? fallback.harvest_days : 30), 10));
 
     let rawStages = raw.stages || raw.stages_json || null;
     if (typeof rawStages === 'string' && rawStages.trim() !== '') {
@@ -469,9 +480,13 @@ function normalizePresetItem(raw) {
         : (fallback ? fallback.stages : buildDefaultStagesJs(harvestDays, minTds, maxTds));
 
     const guide = String(raw.guide || '').trim()
-        || `Estimasi panen ±${harvestDays} hari • pH ${minPh.toFixed(1)}–${maxPh.toFixed(1)}`;
+        || (isBuiltin
+            ? `Estimasi panen ±${harvestDays} hari • pH ${minPh.toFixed(1)}–${maxPh.toFixed(1)}`
+            : `Estimasi panen ±${harvestDays} hari • Racikan kustom pengguna`);
     const desc = String(raw.desc || raw.desc_text || '').trim()
-        || `Takaran nutrisi, keasaman pH ${minPh.toFixed(2)}–${maxPh.toFixed(2)}, dan suhu ${minTemp.toFixed(1)}–${maxTemp.toFixed(1)}°C dijaga otomatis sesuai fase umur ${name}.`;
+        || (isBuiltin
+            ? `Takaran nutrisi, keasaman pH ${minPh.toFixed(2)}–${maxPh.toFixed(2)}, dan suhu ${minTemp.toFixed(1)}–${maxTemp.toFixed(1)}°C dijaga otomatis sesuai fase umur ${name}.`
+            : `Racikan kustom ${name}: keasaman pH ${minPh.toFixed(1)}–${maxPh.toFixed(1)}, nutrisi puncak ${minTds}–${maxTds} ppm, dan suhu ${minTemp.toFixed(1)}–${maxTemp.toFixed(1)}°C.`);
 
     return {
         key,
@@ -486,7 +501,7 @@ function normalizePresetItem(raw) {
         max_temp: maxTemp,
         harvest_days: harvestDays,
         stages,
-        is_builtin: true,
+        is_builtin: isBuiltin,
         desc
     };
 }
@@ -514,48 +529,141 @@ function syncPresetsCatalog(rawPresets) {
 }
 
 function renderPresetCards(activeKey = currentActivePresetKey) {
-    const container = document.getElementById('presetCardsContainer');
-    if (!container) return;
+    const researchContainer = document.getElementById('researchPresetCardsContainer') || document.getElementById('presetCardsContainer');
+    const customContainer = document.getElementById('customPresetCardsContainer');
+    const countBadge = document.getElementById('customPresetCountBadge');
+    const originChip = document.getElementById('summaryOriginChip');
 
-    const cardsHtml = Object.keys(dynamicPresets).map(pKey => {
-        const item = dynamicPresets[pKey];
-        const isAct = (pKey === activeKey);
-        const safeKey = escapeHtml(pKey);
-        const safeName = escapeHtml(item.name || item.tag || pKey);
-        const safeGuide = escapeHtml(item.guide || 'Takaran nutrisi & pH otomatis teruji riset');
-        const phRange = `${Number(item.min_ph).toFixed(1)}–${Number(item.max_ph).toFixed(1)}`;
-        const startTds = Array.isArray(item.stages) && item.stages.length > 0 ? item.stages[0].min_tds : item.min_tds;
-        const tdsRange = `${startTds}–${item.max_tds}`;
-        const harvestDays = parseInt(item.harvest_days || 32, 10);
-        const iconCls = pKey === 'stroberi'
-            ? 'bi-flower2'
-            : (pKey === 'pakcoy' ? 'bi-tree' : 'bi-flower3');
+    const allKeys = Object.keys(dynamicPresets);
+    const researchKeys = allKeys.filter(k => Boolean(dynamicPresets[k]?.is_builtin));
+    const customKeys = allKeys.filter(k => !dynamicPresets[k]?.is_builtin);
 
-        const statusHtml = isAct
-            ? '<i class="bi bi-check-circle-fill"></i><span>Dipakai</span>'
-            : '<span>Pilih</span>';
+    if (countBadge) {
+        countBadge.textContent = String(customKeys.length);
+    }
 
-        return `
-            <button type="button"
-                class="preset-choice-card ${isAct ? 'active' : ''}"
-                data-preset-key="${safeKey}"
-                onclick="selectPreset('${safeKey}')">
-                <span class="preset-choice-icon">
-                    <i class="bi ${iconCls}"></i>
-                </span>
-                <span class="preset-choice-body">
-                    <span class="preset-choice-title">${safeName}</span>
-                    <span class="preset-choice-guide">${safeGuide}</span>
-                    <span class="preset-choice-meta">Panen ±${harvestDays} hari &bull; pH ${phRange} &bull; ${tdsRange} ppm</span>
-                </span>
-                <span class="preset-choice-status ${isAct ? 'is-active' : ''}">
-                    ${statusHtml}
-                </span>
-            </button>
-        `;
-    }).join('');
+    if (originChip) {
+        const curItem = dynamicPresets[activeKey];
+        originChip.textContent = (curItem && !curItem.is_builtin) ? 'Preset Kustom' : 'Riset Mendalam';
+    }
 
-    container.innerHTML = cardsHtml;
+    if (researchContainer) {
+        researchContainer.innerHTML = researchKeys.map(pKey => {
+            const item = dynamicPresets[pKey];
+            const isAct = (pKey === activeKey);
+            const safeKey = escapeHtml(pKey);
+            const safeName = escapeHtml(item.name || item.tag || pKey);
+            const safeGuide = escapeHtml(item.guide || 'Takaran nutrisi & pH otomatis teruji riset');
+            const phRange = `${Number(item.min_ph).toFixed(1)}–${Number(item.max_ph).toFixed(1)}`;
+            const startTds = Array.isArray(item.stages) && item.stages.length > 0 ? item.stages[0].min_tds : item.min_tds;
+            const tdsRange = `${startTds}–${item.max_tds}`;
+            const harvestDays = parseInt(item.harvest_days || 32, 10);
+            const iconCls = pKey === 'stroberi'
+                ? 'bi-flower2'
+                : (pKey === 'pakcoy' ? 'bi-tree' : 'bi-flower3');
+
+            const statusHtml = isAct
+                ? '<i class="bi bi-check-circle-fill"></i><span>Dipakai</span>'
+                : '<span>Pilih</span>';
+
+            return `
+                <button type="button"
+                    class="preset-choice-card is-research-card ${isAct ? 'active' : ''}"
+                    data-preset-key="${safeKey}"
+                    onclick="selectPreset('${safeKey}')">
+                    <span class="preset-choice-icon">
+                        <i class="bi ${iconCls}"></i>
+                    </span>
+                    <span class="preset-choice-body">
+                        <span class="preset-title-row">
+                            <span class="preset-choice-title">${safeName}</span>
+                            <span class="preset-origin-tag is-research"><i class="bi bi-shield-fill-check"></i>Riset</span>
+                        </span>
+                        <span class="preset-choice-guide">${safeGuide}</span>
+                        <span class="preset-choice-meta">Panen ±${harvestDays} hari &bull; pH ${phRange} &bull; ${tdsRange} ppm</span>
+                    </span>
+                    <span class="preset-choice-status ${isAct ? 'is-active' : ''}">
+                        ${statusHtml}
+                    </span>
+                </button>
+            `;
+        }).join('');
+    }
+
+    if (customContainer) {
+        if (customKeys.length === 0) {
+            customContainer.innerHTML = `
+                <div class="preset-empty-card">
+                    <div class="preset-empty-icon">
+                        <i class="bi bi-journal-plus"></i>
+                    </div>
+                    <div class="preset-empty-title">Belum Ada Preset Kustom</div>
+                    <p class="preset-empty-desc">
+                        Tambahkan preset racikan sendiri (misal Kangkung, Bayam, Cabai, atau Melon) sesuai kebutuhan kebun Anda.
+                    </p>
+                    <button type="button" class="sim-btn sim-btn-outline-green btn-sm px-3" onclick="openPresetModal()">
+                        <i class="bi bi-plus-circle"></i>
+                        <span>Buat Preset Kustom Pertama</span>
+                    </button>
+                </div>
+            `;
+        } else {
+            customContainer.innerHTML = customKeys.map(pKey => {
+                const item = dynamicPresets[pKey];
+                const isAct = (pKey === activeKey);
+                const safeKey = escapeHtml(pKey);
+                const safeName = escapeHtml(item.name || item.tag || pKey);
+                const safeGuide = escapeHtml(item.guide || 'Racikan nutrisi & pH kustom pengguna');
+                const phRange = `${Number(item.min_ph).toFixed(1)}–${Number(item.max_ph).toFixed(1)}`;
+                const startTds = Array.isArray(item.stages) && item.stages.length > 0 ? item.stages[0].min_tds : item.min_tds;
+                const tdsRange = `${startTds}–${item.max_tds}`;
+                const harvestDays = parseInt(item.harvest_days || 30, 10);
+
+                const statusHtml = isAct
+                    ? '<i class="bi bi-check-circle-fill"></i><span>Dipakai</span>'
+                    : '<span>Pilih</span>';
+
+                return `
+                    <div class="preset-choice-card is-custom-card ${isAct ? 'active' : ''}"
+                        data-preset-key="${safeKey}"
+                        role="button"
+                        tabindex="0"
+                        onclick="selectPreset('${safeKey}')">
+                        <span class="preset-choice-icon is-custom-icon">
+                            <i class="bi bi-sliders"></i>
+                        </span>
+                        <span class="preset-choice-body">
+                            <span class="preset-title-row">
+                                <span class="preset-choice-title">${safeName}</span>
+                                <span class="preset-origin-tag is-custom">Kustom</span>
+                            </span>
+                            <span class="preset-choice-guide">${safeGuide}</span>
+                            <span class="preset-choice-meta">Panen ±${harvestDays} hari &bull; pH ${phRange} &bull; ${tdsRange} ppm</span>
+                        </span>
+                        <span class="preset-card-right">
+                            <span class="preset-choice-status ${isAct ? 'is-active' : ''}">
+                                ${statusHtml}
+                            </span>
+                            <span class="preset-crud-actions">
+                                <button type="button" class="btn-preset-action"
+                                    title="Edit Preset ${safeName}"
+                                    aria-label="Edit Preset"
+                                    onclick="openPresetModal('${safeKey}', event)">
+                                    <i class="bi bi-pencil-square"></i>
+                                </button>
+                                <button type="button" class="btn-preset-action is-delete"
+                                    title="Hapus Preset ${safeName}"
+                                    aria-label="Hapus Preset"
+                                    onclick="confirmDeletePreset('${safeKey}', event)">
+                                    <i class="bi bi-trash3"></i>
+                                </button>
+                            </span>
+                        </span>
+                    </div>
+                `;
+            }).join('');
+        }
+    }
 }
 
 function renderGrowthUI(growth) {
@@ -1769,6 +1877,386 @@ async function selectPreset(plant) {
         renderPresetCards(prevKey);
         if (syncBadge) {
             syncBadge.innerHTML = '<i class="bi bi-exclamation-circle me-1"></i>Gagal';
+        }
+    }
+}
+
+let pendingDeletePresetKey = '';
+
+function buildCustomPresetSlugJs(name) {
+    let slug = String(name || '')
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '');
+
+    if (!slug) {
+        slug = 'racikan-' + String(Date.now()).slice(-4);
+    }
+    if (['selada', 'pakcoy', 'stroberi', 'custom'].includes(slug)) {
+        slug = 'kustom-' + slug;
+    }
+    return slug.slice(0, 48);
+}
+
+function showPresetModalError(msg) {
+    const errBox = document.getElementById('presetModalError');
+    if (!errBox) return;
+    if (!msg) {
+        errBox.textContent = '';
+        errBox.classList.add('d-none');
+    } else {
+        errBox.textContent = msg;
+        errBox.classList.remove('d-none');
+    }
+}
+
+function openPresetModal(presetKey = '', event = null) {
+    if (event) {
+        event.stopPropagation();
+        event.preventDefault();
+    }
+
+    const modalEl = document.getElementById('presetCrudModal');
+    if (!modalEl || typeof bootstrap === 'undefined') return;
+
+    const cleanKey = String(presetKey || '').trim().toLowerCase();
+    const existing = cleanKey ? dynamicPresets[cleanKey] : null;
+    if (existing && existing.is_builtin) {
+        return; // Rekomendasi riset mendalam terkunci dari edit
+    }
+
+    showPresetModalError('');
+
+    const titleEl = document.getElementById('presetModalTitle');
+    const subEl = document.getElementById('presetModalSubtitle');
+    const keyIn = document.getElementById('inputPresetEditingKey');
+    const nameIn = document.getElementById('inputPresetName');
+    const harvestIn = document.getElementById('inputPresetHarvestDays');
+    const guideIn = document.getElementById('inputPresetGuide');
+    const minPhIn = document.getElementById('inputPresetMinPh');
+    const maxPhIn = document.getElementById('inputPresetMaxPh');
+    const minTdsIn = document.getElementById('inputPresetMinTds');
+    const maxTdsIn = document.getElementById('inputPresetMaxTds');
+    const minTempIn = document.getElementById('inputPresetMinTemp');
+    const maxTempIn = document.getElementById('inputPresetMaxTemp');
+    const applyIn = document.getElementById('inputPresetApplyNow');
+
+    if (existing) {
+        if (titleEl) titleEl.textContent = 'Edit Preset Kustom';
+        if (subEl) subEl.textContent = `Perbarui parameter racikan ${existing.name}`;
+        if (keyIn) keyIn.value = existing.key;
+        if (nameIn) nameIn.value = existing.name || '';
+        if (harvestIn) harvestIn.value = String(existing.harvest_days || 30);
+        if (guideIn) guideIn.value = existing.guide || '';
+        if (minPhIn) minPhIn.value = Number(existing.min_ph).toFixed(1);
+        if (maxPhIn) maxPhIn.value = Number(existing.max_ph).toFixed(1);
+        if (minTdsIn) minTdsIn.value = String(existing.min_tds);
+        if (maxTdsIn) maxTdsIn.value = String(existing.max_tds);
+        if (minTempIn) minTempIn.value = Number(existing.min_temp).toFixed(1);
+        if (maxTempIn) maxTempIn.value = Number(existing.max_temp).toFixed(1);
+        if (applyIn) applyIn.checked = (currentActivePresetKey === existing.key);
+    } else {
+        if (titleEl) titleEl.textContent = 'Tambah Preset Kustom';
+        if (subEl) subEl.textContent = 'Simpan racikan target tanaman Anda ke Cloud';
+        if (keyIn) keyIn.value = '';
+        if (nameIn) nameIn.value = '';
+        if (harvestIn) harvestIn.value = '30';
+        if (guideIn) guideIn.value = '';
+        if (minPhIn) minPhIn.value = '5.8';
+        if (maxPhIn) maxPhIn.value = '6.5';
+        if (minTdsIn) minTdsIn.value = '600';
+        if (maxTdsIn) maxTdsIn.value = '950';
+        if (minTempIn) minTempIn.value = '18.0';
+        if (maxTempIn) maxTempIn.value = '28.0';
+        if (applyIn) applyIn.checked = true;
+    }
+
+    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    setTimeout(() => {
+        if (nameIn) nameIn.focus();
+    }, 180);
+}
+
+async function saveCustomPresetDirectToSupabase(deviceId, formPayload) {
+    const editingKey = String(formPayload.editing_key || '').trim().toLowerCase();
+    let slug = editingKey;
+    if (!slug) {
+        slug = buildCustomPresetSlugJs(formPayload.name);
+        if (dynamicPresets[slug]) {
+            slug = slug.slice(0, 42) + '-' + String(Date.now()).slice(-4);
+        }
+    }
+
+    const words = String(formPayload.name).trim().split(/\s+/);
+    const shortTag = (words[0] || formPayload.name).slice(0, 24);
+    const cleanGuide = String(formPayload.guide || '').trim()
+        || `Estimasi panen ±${formPayload.harvest_days} hari • Racikan kustom pengguna`;
+    const cleanDesc = `Racikan kustom ${formPayload.name}: keasaman pH ${formPayload.min_ph.toFixed(1)}–${formPayload.max_ph.toFixed(1)}, nutrisi puncak ${formPayload.min_tds}–${formPayload.max_tds} ppm, dan suhu ${formPayload.min_temp.toFixed(1)}–${formPayload.max_temp.toFixed(1)}°C.`;
+    const stages = buildDefaultStagesJs(formPayload.harvest_days, formPayload.min_tds, formPayload.max_tds);
+
+    const dbPayload = {
+        preset_key: slug,
+        device_id: deviceId,
+        name: formPayload.name,
+        tag: shortTag,
+        guide: cleanGuide,
+        desc_text: cleanDesc,
+        min_ph: formPayload.min_ph,
+        max_ph: formPayload.max_ph,
+        min_tds: formPayload.min_tds,
+        max_tds: formPayload.max_tds,
+        min_temp: formPayload.min_temp,
+        max_temp: formPayload.max_temp,
+        harvest_days: formPayload.harvest_days,
+        stages_json: stages,
+        is_builtin: false,
+        is_deleted: false,
+        updated_at: new Date().toISOString()
+    };
+
+    await supabaseRestFetch('plant_presets?on_conflict=preset_key', 'POST', dbPayload, {
+        'Prefer': 'resolution=merge-duplicates,return=representation'
+    });
+
+    const normalized = normalizePresetItem(dbPayload);
+    if (normalized) {
+        dynamicPresets[slug] = normalized;
+    }
+
+    const isEditingActive = (currentActivePresetKey === slug);
+    if (formPayload.apply_now || isEditingActive) {
+        const plantedYmd = isEditingActive ? (currentPlantedAt || getTodayWibDateStr()) : getTodayWibDateStr();
+        const stageAuto = isEditingActive ? currentGrowthStageAuto : true;
+        currentActivePresetKey = slug;
+        await savePresetDirectToSupabase(deviceId, normalized || dbPayload, plantedYmd, stageAuto);
+    } else {
+        await fetchLiveTelemetry(true);
+    }
+}
+
+async function submitCustomPresetForm(event) {
+    if (event) event.preventDefault();
+
+    const cfg = getConfig();
+    const devId = cfg.deviceId || 'SG-LITE-001';
+
+    const editingKey = String(document.getElementById('inputPresetEditingKey')?.value || '').trim().toLowerCase();
+    const name = String(document.getElementById('inputPresetName')?.value || '').trim();
+    const harvestDays = parseInt(document.getElementById('inputPresetHarvestDays')?.value || '30', 10);
+    const guide = String(document.getElementById('inputPresetGuide')?.value || '').trim();
+    const minPh = Number(document.getElementById('inputPresetMinPh')?.value);
+    const maxPh = Number(document.getElementById('inputPresetMaxPh')?.value);
+    const minTds = parseInt(document.getElementById('inputPresetMinTds')?.value || '0', 10);
+    const maxTds = parseInt(document.getElementById('inputPresetMaxTds')?.value || '0', 10);
+    const minTemp = Number(document.getElementById('inputPresetMinTemp')?.value);
+    const maxTemp = Number(document.getElementById('inputPresetMaxTemp')?.value);
+    const applyNow = Boolean(document.getElementById('inputPresetApplyNow')?.checked);
+
+    if (name.length < 2 || name.length > 60) {
+        showPresetModalError('Nama tanaman wajib diisi (minimal 2 karakter).');
+        return;
+    }
+    if (!Number.isFinite(harvestDays) || harvestDays < 7 || harvestDays > 365) {
+        showPresetModalError('Estimasi hari panen harus di antara 7–365 hari.');
+        return;
+    }
+    if (!Number.isFinite(minPh) || !Number.isFinite(maxPh) || minPh < 0 || maxPh > 14 || minPh >= maxPh) {
+        showPresetModalError('Rentang pH tidak valid (0–14 dan pH Maksimum harus lebih besar dari pH Minimum).');
+        return;
+    }
+    if (!Number.isFinite(minTds) || !Number.isFinite(maxTds) || minTds < 50 || maxTds > 5000 || minTds >= maxTds) {
+        showPresetModalError('Rentang Nutrisi TDS tidak valid (50–5000 ppm dan Maksimum harus lebih besar dari Minimum).');
+        return;
+    }
+    if (!Number.isFinite(minTemp) || !Number.isFinite(maxTemp) || minTemp < 5 || maxTemp > 50 || minTemp >= maxTemp) {
+        showPresetModalError('Rentang Suhu Air tidak valid (5–50°C dan Maksimum harus lebih besar dari Minimum).');
+        return;
+    }
+
+    showPresetModalError('');
+
+    const btnSave = document.getElementById('btnSavePresetSubmit');
+    const syncBadge = document.getElementById('presetSyncStatusBadge');
+    if (btnSave) {
+        btnSave.disabled = true;
+        btnSave.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span><span>Menyimpan...</span>';
+    }
+    if (syncBadge) {
+        syncBadge.innerHTML = '<i class="bi bi-arrow-repeat me-1"></i>Menyimpan...';
+    }
+
+    const formPayload = {
+        device_id: devId,
+        editing_key: editingKey,
+        name,
+        harvest_days: harvestDays,
+        guide,
+        min_ph: Number(minPh.toFixed(2)),
+        max_ph: Number(maxPh.toFixed(2)),
+        min_tds: minTds,
+        max_tds: maxTds,
+        min_temp: Number(minTemp.toFixed(2)),
+        max_temp: Number(maxTemp.toFixed(2)),
+        apply_now: applyNow
+    };
+
+    try {
+        if (cfg.mode === 'supabase' || !cfg.presetSaveUrl) {
+            await saveCustomPresetDirectToSupabase(devId, formPayload);
+        } else {
+            try {
+                const res = await fetchWithTimeout(cfg.presetSaveUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json'
+                    },
+                    body: JSON.stringify(formPayload)
+                }, 8500);
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    if (res.status === 422 && data.message) {
+                        throw new Error(data.message);
+                    }
+                    throw new Error(data.message || 'Gagal menyimpan preset kustom');
+                }
+                renderTelemetryAndThresholds(data);
+            } catch (localErr) {
+                if (localErr && /wajib|tidak valid|harus di antara|tidak dapat/i.test(localErr.message)) {
+                    throw localErr;
+                }
+                if (!hasSupabaseDirectConfig()) throw localErr;
+                await saveCustomPresetDirectToSupabase(devId, formPayload);
+            }
+        }
+
+        const modalEl = document.getElementById('presetCrudModal');
+        if (modalEl && typeof bootstrap !== 'undefined') {
+            bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+        }
+        if (syncBadge) {
+            syncBadge.innerHTML = '<i class="bi bi-check2-circle me-1"></i>Tersimpan';
+        }
+    } catch (err) {
+        showPresetModalError(err && err.message ? err.message : 'Gagal menyimpan preset ke Cloud. Periksa koneksi Anda.');
+        if (syncBadge) {
+            syncBadge.innerHTML = '<i class="bi bi-exclamation-circle me-1"></i>Gagal';
+        }
+    } finally {
+        if (btnSave) {
+            btnSave.disabled = false;
+            btnSave.innerHTML = '<i class="bi bi-check2-circle"></i><span>Simpan Preset</span>';
+        }
+    }
+}
+
+function confirmDeletePreset(presetKey, event = null) {
+    if (event) {
+        event.stopPropagation();
+        event.preventDefault();
+    }
+
+    const cleanKey = String(presetKey || '').trim().toLowerCase();
+    const target = dynamicPresets[cleanKey];
+    if (!target || target.is_builtin) return;
+
+    pendingDeletePresetKey = cleanKey;
+
+    const descEl = document.getElementById('deletePresetModalDesc');
+    if (descEl) {
+        const activeNote = (currentActivePresetKey === cleanKey)
+            ? ' Kebun akan otomatis dialihkan kembali ke preset Selada Hidroponik.'
+            : '';
+        descEl.textContent = `Hapus "${target.name}" dari daftar preset kustom Anda?${activeNote}`;
+    }
+
+    const modalEl = document.getElementById('deletePresetModal');
+    if (modalEl && typeof bootstrap !== 'undefined') {
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    }
+}
+
+async function deleteCustomPresetDirectFromSupabase(deviceId, presetKey) {
+    await supabaseRestFetch(
+        `plant_presets?preset_key=eq.${encodeURIComponent(presetKey)}&is_builtin=eq.false`,
+        'PATCH',
+        {
+            is_deleted: true,
+            updated_at: new Date().toISOString()
+        },
+        { 'Prefer': 'return=representation' }
+    );
+
+    delete dynamicPresets[presetKey];
+
+    if (currentActivePresetKey === presetKey) {
+        currentActivePresetKey = 'selada';
+        await savePresetDirectToSupabase(deviceId, BUILTIN_PRESETS.selada, getTodayWibDateStr(), true);
+    } else {
+        renderPresetCards(currentActivePresetKey);
+        await fetchLiveTelemetry(true);
+    }
+}
+
+async function executeDeletePreset() {
+    const cleanKey = pendingDeletePresetKey;
+    if (!cleanKey || !dynamicPresets[cleanKey] || dynamicPresets[cleanKey].is_builtin) return;
+
+    const cfg = getConfig();
+    const devId = cfg.deviceId || 'SG-LITE-001';
+    const btnDel = document.getElementById('btnConfirmDeletePreset');
+    const syncBadge = document.getElementById('presetSyncStatusBadge');
+
+    if (btnDel) {
+        btnDel.disabled = true;
+        btnDel.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span><span>Menghapus...</span>';
+    }
+    if (syncBadge) {
+        syncBadge.innerHTML = '<i class="bi bi-arrow-repeat me-1"></i>Menghapus...';
+    }
+
+    try {
+        if (cfg.mode === 'supabase' || !cfg.presetDeleteUrl) {
+            await deleteCustomPresetDirectFromSupabase(devId, cleanKey);
+        } else {
+            try {
+                const res = await fetchWithTimeout(cfg.presetDeleteUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        device_id: devId,
+                        preset_key: cleanKey
+                    })
+                }, 8500);
+                if (!res.ok) throw new Error('Delete preset failed');
+                const data = await res.json();
+                renderTelemetryAndThresholds(data);
+            } catch (localErr) {
+                if (!hasSupabaseDirectConfig()) throw localErr;
+                await deleteCustomPresetDirectFromSupabase(devId, cleanKey);
+            }
+        }
+
+        pendingDeletePresetKey = '';
+        const modalEl = document.getElementById('deletePresetModal');
+        if (modalEl && typeof bootstrap !== 'undefined') {
+            bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+        }
+        if (syncBadge) {
+            syncBadge.innerHTML = '<i class="bi bi-check2-circle me-1"></i>Tersimpan';
+        }
+    } catch (err) {
+        if (syncBadge) {
+            syncBadge.innerHTML = '<i class="bi bi-exclamation-circle me-1"></i>Gagal';
+        }
+    } finally {
+        if (btnDel) {
+            btnDel.disabled = false;
+            btnDel.innerHTML = '<i class="bi bi-trash3"></i><span>Hapus</span>';
         }
     }
 }

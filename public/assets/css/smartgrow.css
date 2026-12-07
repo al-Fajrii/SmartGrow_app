@@ -995,6 +995,317 @@ button:focus:not(:focus-visible),
     padding: 0.88rem 0.98rem;
 }
 
+/* Pemisahan Katalog Riset Mendalam vs CRUD Preset Kustom Pengguna */
+.preset-section-subnote {
+    font-size: 0.7rem;
+    font-weight: 500;
+    color: var(--tp-muted);
+    line-height: 1.42;
+}
+
+.preset-section-divider {
+    height: 1px;
+    background: linear-gradient(90deg, transparent 0%, var(--tp-border) 12%, var(--tp-border) 88%, transparent 100%);
+    margin: 1.05rem 0 0.95rem;
+}
+
+.preset-title-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.36rem;
+    min-width: 0;
+}
+
+.preset-origin-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    padding: 0.1rem 0.44rem;
+    border-radius: 999px;
+    font-size: 0.6rem;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    line-height: 1.2;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.preset-origin-tag.is-research {
+    background-color: var(--tp-green-soft);
+    border: 1px solid #bfe6ce;
+    color: var(--tp-green-dark);
+}
+
+.preset-choice-card.active .preset-origin-tag.is-research {
+    background-color: rgba(140, 224, 179, 0.2);
+    border-color: rgba(140, 224, 179, 0.35);
+    color: #b7f5d0;
+}
+
+.preset-origin-tag.is-custom {
+    background-color: var(--tp-warning-soft);
+    border: 1px solid #f2d59b;
+    color: #8c5811;
+}
+
+.preset-choice-card.active .preset-origin-tag.is-custom {
+    background-color: rgba(253, 211, 106, 0.22);
+    border-color: rgba(253, 211, 106, 0.42);
+    color: #ffe8a3;
+}
+
+.preset-choice-icon.is-custom-icon {
+    background-color: #fff6e4;
+    color: #a16207;
+    border: 1px solid #f4ddb0;
+}
+
+.preset-choice-card.active .preset-choice-icon.is-custom-icon {
+    background-color: rgba(253, 211, 106, 0.18);
+    border-color: rgba(253, 211, 106, 0.34);
+    color: #ffe8a3;
+}
+
+.custom-count-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 22px;
+    height: 20px;
+    padding: 0 0.42rem;
+    border-radius: 999px;
+    background-color: var(--tp-surface-soft);
+    border: 1px solid var(--tp-border);
+    color: var(--tp-green-dark);
+    font-size: 0.65rem;
+    font-weight: 800;
+    line-height: 1;
+}
+
+.btn-add-preset {
+    height: 30px;
+    padding: 0 0.72rem;
+    border-radius: 999px;
+    border: 1.5px solid var(--tp-green);
+    background-color: var(--tp-green);
+    color: #ffffff;
+    font-size: 0.69rem;
+    font-weight: 800;
+    letter-spacing: 0;
+    text-transform: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.28rem;
+    white-space: nowrap;
+    cursor: pointer;
+    box-shadow: 0 3px 10px rgba(24, 134, 85, 0.22);
+    transition: transform 0.12s ease, background-color 0.15s ease;
+}
+
+.btn-add-preset:active {
+    transform: scale(0.95);
+    background-color: var(--tp-green-dark);
+}
+
+.preset-card-right {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 0.44rem;
+    flex-shrink: 0;
+}
+
+.preset-crud-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.32rem;
+}
+
+.btn-preset-action {
+    width: 31px;
+    height: 31px;
+    border-radius: 9px;
+    border: 1px solid var(--tp-border);
+    background-color: var(--tp-surface-soft);
+    color: var(--tp-ink);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.8rem;
+    cursor: pointer;
+    padding: 0;
+    transition: transform 0.12s ease, background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.btn-preset-action:active {
+    transform: scale(0.92);
+}
+
+.btn-preset-action.is-delete {
+    color: var(--tp-danger);
+    border-color: #f3cbc5;
+    background-color: #fff8f7;
+}
+
+.preset-choice-card.active .btn-preset-action {
+    background-color: rgba(255, 255, 255, 0.13);
+    border-color: rgba(255, 255, 255, 0.24);
+    color: #ffffff;
+}
+
+.preset-choice-card.active .btn-preset-action.is-delete {
+    background-color: rgba(239, 68, 68, 0.22);
+    border-color: rgba(252, 165, 165, 0.36);
+    color: #fecaca;
+}
+
+.preset-empty-card {
+    background-color: var(--tp-surface);
+    border: 1.5px dashed #c4dccd;
+    border-radius: 18px;
+    padding: 1.2rem 1rem;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.preset-empty-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 13px;
+    background-color: var(--tp-green-soft);
+    color: var(--tp-green);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.25rem;
+    margin-bottom: 0.55rem;
+}
+
+.preset-empty-title {
+    font-size: 0.84rem;
+    font-weight: 800;
+    color: var(--tp-ink);
+    margin-bottom: 0.22rem;
+}
+
+.preset-empty-desc {
+    font-size: 0.72rem;
+    color: var(--tp-muted);
+    line-height: 1.45;
+    max-width: 320px;
+    margin-bottom: 0.78rem;
+}
+
+/* Modal & Form Grid CRUD Preset Kustom */
+.preset-modal-content {
+    border: 1px solid var(--tp-border);
+    border-radius: 20px;
+    overflow: hidden;
+    box-shadow: 0 18px 42px rgba(17, 47, 35, 0.22);
+}
+
+.preset-modal-header {
+    background-color: var(--tp-surface-soft);
+    border-bottom: 1px solid var(--tp-border);
+    padding: 0.88rem 1rem;
+}
+
+.preset-modal-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 11px;
+    background-color: var(--tp-green-soft);
+    color: var(--tp-green);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1rem;
+    flex-shrink: 0;
+}
+
+.preset-modal-footer {
+    border-top: 1px solid var(--tp-border);
+    background-color: #fcfefd;
+    padding: 0.78rem 1rem;
+    display: flex;
+    gap: 0.55rem;
+}
+
+.preset-form-group-title {
+    font-size: 0.72rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--tp-muted);
+}
+
+.preset-form-label {
+    display: block;
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: var(--tp-muted);
+    margin-bottom: 0.22rem;
+}
+
+.custom-threshold-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.58rem;
+}
+
+.custom-th-input {
+    height: 39px;
+    border-radius: 11px;
+    border: 1px solid var(--tp-border);
+    background-color: var(--tp-surface-soft);
+    font-size: 0.79rem;
+    font-weight: 700;
+    color: var(--tp-ink);
+    padding: 0.35rem 0.65rem;
+}
+
+.custom-th-input:focus {
+    border-color: var(--tp-green);
+    background-color: #ffffff;
+    box-shadow: 0 0 0 3px rgba(24, 134, 85, 0.14);
+}
+
+.preset-apply-switch-box {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.68rem 0.82rem;
+    border-radius: 13px;
+    background-color: var(--tp-surface-soft);
+    border: 1px solid var(--tp-border);
+    cursor: pointer;
+}
+
+.delete-preset-icon {
+    width: 48px;
+    height: 48px;
+    border-radius: 15px;
+    background-color: var(--tp-danger-soft);
+    color: var(--tp-danger);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.3rem;
+}
+
+.sim-btn-danger-solid {
+    background-color: var(--tp-danger);
+    border: 1.5px solid var(--tp-danger);
+    color: #ffffff;
+    box-shadow: 0 4px 12px rgba(204, 81, 63, 0.24);
+}
+
 /* Kartu Kalender Umur Tanam (HST) & Pilihan 3 Fase Pertumbuhan */
 .growth-hst-headline {
     font-size: 1.02rem;
@@ -1495,6 +1806,28 @@ button:focus:not(:focus-visible),
 
     .btn-reset-planting:hover {
         background-color: var(--tp-green-soft);
+    }
+
+    .btn-add-preset:hover {
+        background-color: var(--tp-green-dark);
+        border-color: var(--tp-green-dark);
+    }
+
+    .btn-preset-action:hover {
+        background-color: var(--tp-green-soft);
+        border-color: var(--tp-green);
+        color: var(--tp-green-dark);
+    }
+
+    .btn-preset-action.is-delete:hover {
+        background-color: var(--tp-danger-soft);
+        border-color: var(--tp-danger);
+        color: #9b2c1d;
+    }
+
+    .sim-btn-danger-solid:hover {
+        background-color: #b54231;
+        border-color: #b54231;
     }
 }
 

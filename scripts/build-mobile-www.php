@@ -170,16 +170,18 @@ $pengaturanHtml = renderPartialFile($viewsDir . '/menus/pengaturan.php', $defaul
 $bottomNavHtml  = renderPartialFile($viewsDir . '/partials/bottom_nav.php', $defaultVars);
 
 $mobileConfigJson = json_encode([
-    'mode'         => 'supabase',
-    'deviceId'     => $deviceId,
-    'telemetryUrl' => '',
-    'presetUrl'    => '',
-    'plantingUrl'  => '',
-    'controlUrl'   => '',
-    'swUrl'        => './sw.js',
-    'supabaseUrl'  => $supabaseUrl,
-    'supabaseKey'  => $supabaseKey,
-    'deviceToken'  => $deviceToken,
+    'mode'            => 'supabase',
+    'deviceId'        => $deviceId,
+    'telemetryUrl'    => '',
+    'presetUrl'       => '',
+    'presetSaveUrl'   => '',
+    'presetDeleteUrl' => '',
+    'plantingUrl'     => '',
+    'controlUrl'      => '',
+    'swUrl'           => './sw.js',
+    'supabaseUrl'     => $supabaseUrl,
+    'supabaseKey'     => $supabaseKey,
+    'deviceToken'     => $deviceToken,
 ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 
 $indexHtml = <<<HTML

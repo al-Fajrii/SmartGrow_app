@@ -98,7 +98,7 @@ class Home extends BaseController
                         foreach ($bundle['presets'] as $rawPreset) {
                             if (is_array($rawPreset)) {
                                 $norm = PresetModel::normalizePresetArray($rawPreset);
-                                if (! empty($norm['is_builtin']) && $norm['key'] !== '' && $norm['key'] !== 'custom') {
+                                if ($norm['key'] !== '' && $norm['key'] !== 'custom') {
                                     $presets[$norm['key']] = $norm;
                                 }
                             }
@@ -541,6 +541,109 @@ class Home extends BaseController
         $telemetry                       = $this->buildTelemetryData($deviceId);
         $telemetry['success']            = true;
         $telemetry['db_threshold_saved'] = $updated;
+
+        return $this->response->setJSON($telemetry);
+    }
+
+    /**
+     * Endpoint CRUD Simpan (Tambah Baru / Edit) Preset Tanaman Kustom Pengguna.
+     */
+    public function savePreset()
+    {
+        $payload       = $this->getRequestPayload();
+        $defaultDevice = (string) env('SMARTGROW_DEVICE_ID', 'SG-LITE-001');
+        $deviceId      = trim((string) ($payload['device_id'] ?? $defaultDevice));
+        $headerToken   = $this->request->getHeaderLine('X-SmartGrow-Token') ?: ($payload['device_token'] ?? null);
+        $tokenStr      = is_string($headerToken) ? $headerToken : null;
+
+        $presetModel    = new PresetModel();
+        $thresholdModel = new ThresholdModel();
+
+        try {
+            $savedPreset = $presetModel->saveCustomPreset($deviceId, $payload, $tokenStr);
+
+            $curRow  = $thresholdModel->getByDevice($deviceId);
+            $curSlug = $curRow ? strtolower(trim((string) ($curRow->active_preset_slug ?? $curRow->preset_key ?? ''))) : '';
+            $applyNow = ! empty($payload['apply_now']) || ($curSlug === $savedPreset['key']);
+
+            if ($applyNow) {
+                $isEditingActive = ($curSlug === $savedPreset['key']);
+                $plantedAt       = $isEditingActive ? ($curRow->planted_at ?? null) : null;
+                $stageAuto       = $isEditingActive ? ($curRow->growth_stage_auto ?? true) : true;
+
+                $growth                           = PresetModel::evaluateGrowthState($savedPreset, $plantedAt, $stageAuto);
+                $savedPreset['min_tds']           = (int) $growth['target_min_tds'];
+                $savedPreset['max_tds']           = (int) $growth['target_max_tds'];
+                $savedPreset['planted_at']        = $growth['planted_at'];
+                $savedPreset['growth_stage_auto'] = $stageAuto;
+
+                $thresholdModel->updateDeviceThreshold($deviceId, $savedPreset, $tokenStr);
+            }
+        } catch (\InvalidArgumentException $e) {
+            return $this->response->setStatusCode(422)->setJSON([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ]);
+        } catch (\Throwable $e) {
+            return $this->response->setStatusCode(500)->setJSON([
+                'success' => false,
+                'message' => 'Gagal menyimpan preset kustom: ' . $e->getMessage(),
+            ]);
+        }
+
+        $telemetry                     = $this->buildTelemetryData($deviceId);
+        $telemetry['success']          = true;
+        $telemetry['saved_preset_key'] = $savedPreset['key'];
+
+        return $this->response->setJSON($telemetry);
+    }
+
+    /**
+     * Endpoint CRUD Hapus Preset Tanaman Kustom Pengguna (otomatis fallback ke Selada bila sedang aktif).
+     */
+    public function deletePreset()
+    {
+        $payload       = $this->getRequestPayload();
+        $defaultDevice = (string) env('SMARTGROW_DEVICE_ID', 'SG-LITE-001');
+        $deviceId      = trim((string) ($payload['device_id'] ?? $defaultDevice));
+        $presetKey     = strtolower(trim((string) ($payload['preset_key'] ?? $payload['preset'] ?? '')));
+        $headerToken   = $this->request->getHeaderLine('X-SmartGrow-Token') ?: ($payload['device_token'] ?? null);
+        $tokenStr      = is_string($headerToken) ? $headerToken : null;
+
+        $presetModel    = new PresetModel();
+        $thresholdModel = new ThresholdModel();
+
+        try {
+            $presetModel->deleteCustomPreset($deviceId, $presetKey, $tokenStr);
+
+            $curRow  = $thresholdModel->getByDevice($deviceId);
+            $curSlug = $curRow ? strtolower(trim((string) ($curRow->active_preset_slug ?? $curRow->preset_key ?? ''))) : '';
+            if ($curSlug === $presetKey) {
+                $builtins                    = PresetModel::getBuiltinPresets();
+                $fallback                    = $builtins['selada'];
+                $growth                      = PresetModel::evaluateGrowthState($fallback, null, true);
+                $fallback['min_tds']         = (int) $growth['target_min_tds'];
+                $fallback['max_tds']         = (int) $growth['target_max_tds'];
+                $fallback['planted_at']      = $growth['planted_at'];
+                $fallback['growth_stage_auto'] = true;
+
+                $thresholdModel->updateDeviceThreshold($deviceId, $fallback, $tokenStr);
+            }
+        } catch (\InvalidArgumentException $e) {
+            return $this->response->setStatusCode(422)->setJSON([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ]);
+        } catch (\Throwable $e) {
+            return $this->response->setStatusCode(500)->setJSON([
+                'success' => false,
+                'message' => 'Gagal menghapus preset kustom: ' . $e->getMessage(),
+            ]);
+        }
+
+        $telemetry                       = $this->buildTelemetryData($deviceId);
+        $telemetry['success']            = true;
+        $telemetry['deleted_preset_key'] = $presetKey;
 
         return $this->response->setJSON($telemetry);
     }

@@ -319,6 +319,8 @@ class PresetModel extends Model
             );
         }
 
+        $isBuiltin = isset($builtins[$key]) || ControlModel::toBoolStatic($arr['is_builtin'] ?? false, false);
+
         return [
             'key'          => $key,
             'tag'          => $tag,
@@ -332,7 +334,7 @@ class PresetModel extends Model
             'max_temp'     => $maxTp,
             'harvest_days' => $harvestDays,
             'stages'       => $stages,
-            'is_builtin'   => ! empty($arr['is_builtin']) || isset($builtins[$key]),
+            'is_builtin'   => $isBuiltin,
             'desc'         => $desc,
         ];
     }
@@ -444,7 +446,7 @@ class PresetModel extends Model
     }
 
     /**
-     * Ambil katalog preset resmi hasil riset (is_builtin = true & is_deleted = false).
+     * Ambil seluruh katalog preset aktif: Rekomendasi Riset (is_builtin = true) + Preset Kustom Pengguna.
      *
      * @return array<string, array<string, mixed>>
      */
@@ -455,22 +457,27 @@ class PresetModel extends Model
         try {
             if (SupabaseClient::canUseDirectDatabase()) {
                 $rows = $this->where('is_deleted', false)
-                    ->where('is_builtin', true)
+                    ->groupStart()
+                        ->where('is_builtin', true)
+                        ->orWhere('device_id', $deviceId)
+                        ->orWhere('device_id', null)
+                    ->groupEnd()
+                    ->orderBy('is_builtin', 'DESC')
                     ->orderBy('created_at', 'ASC')
                     ->findAll();
             } else {
                 $client = new SupabaseClient();
                 $rows   = $client->select('plant_presets', [
                     'is_deleted' => 'eq.false',
-                    'is_builtin' => 'eq.true',
-                    'select'     => 'preset_key,name,tag,guide,desc_text,min_ph,max_ph,min_tds,max_tds,min_temp,max_temp,harvest_days,stages_json,is_builtin',
-                    'order'      => 'created_at.asc',
+                    'or'         => '(is_builtin.eq.true,device_id.eq.' . $deviceId . ',device_id.is.null)',
+                    'select'     => 'preset_key,device_id,name,tag,guide,desc_text,min_ph,max_ph,min_tds,max_tds,min_temp,max_temp,harvest_days,stages_json,is_builtin,created_at',
+                    'order'      => 'is_builtin.desc,created_at.asc',
                 ]);
             }
 
             foreach ($rows as $row) {
                 $norm = self::normalizePresetArray($row);
-                if (! empty($norm['is_builtin']) && $norm['key'] !== '' && $norm['key'] !== 'custom') {
+                if ($norm['key'] !== '' && $norm['key'] !== 'custom') {
                     $map[$norm['key']] = $norm;
                 }
             }
@@ -479,5 +486,174 @@ class PresetModel extends Model
         }
 
         return $map;
+    }
+
+    /**
+     * Bentuk slug aman untuk preset kustom dan cegah tabrakan dengan kunci preset riset bawaan.
+     */
+    public static function buildCustomPresetSlug(string $name): string
+    {
+        $slug = strtolower(trim($name));
+        $slug = (string) preg_replace('/[^a-z0-9]+/', '-', $slug);
+        $slug = trim($slug, '-');
+
+        if ($slug === '') {
+            $slug = 'racikan-' . substr((string) time(), -4);
+        }
+
+        $reserved = array_merge(array_keys(self::getBuiltinPresets()), ['custom']);
+        if (in_array($slug, $reserved, true)) {
+            $slug = 'kustom-' . $slug;
+        }
+
+        return substr($slug, 0, 48);
+    }
+
+    /**
+     * Buat atau perbarui (CRUD) Preset Tanaman Kustom milik pengguna di tabel plant_presets.
+     *
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>
+     */
+    public function saveCustomPreset(string $deviceId, array $input, ?string $customToken = null): array
+    {
+        $builtins   = self::getBuiltinPresets();
+        $editingKey = strtolower(trim((string) ($input['editing_key'] ?? $input['preset_key'] ?? '')));
+
+        if ($editingKey !== '' && (isset($builtins[$editingKey]) || $editingKey === 'custom')) {
+            throw new \InvalidArgumentException('Preset rekomendasi riset mendalam tidak dapat diubah.');
+        }
+
+        $name = trim((string) ($input['name'] ?? ''));
+        if (mb_strlen($name) < 2 || mb_strlen($name) > 60) {
+            throw new \InvalidArgumentException('Nama tanaman wajib diisi (2–60 karakter).');
+        }
+
+        $minPh       = isset($input['min_ph']) ? round((float) $input['min_ph'], 2) : 5.50;
+        $maxPh       = isset($input['max_ph']) ? round((float) $input['max_ph'], 2) : 6.50;
+        $minTds      = isset($input['min_tds']) ? (int) $input['min_tds'] : 600;
+        $maxTds      = isset($input['max_tds']) ? (int) $input['max_tds'] : 900;
+        $minTemp     = isset($input['min_temp']) ? round((float) $input['min_temp'], 2) : 18.00;
+        $maxTemp     = isset($input['max_temp']) ? round((float) $input['max_temp'], 2) : 28.00;
+        $harvestDays = isset($input['harvest_days']) ? (int) $input['harvest_days'] : 30;
+        $guideInput  = trim((string) ($input['guide'] ?? ''));
+
+        if ($minPh < 0 || $maxPh > 14 || $minPh >= $maxPh) {
+            throw new \InvalidArgumentException('Rentang pH tidak valid (0–14 dan pH Maks harus lebih besar dari pH Min).');
+        }
+        if ($minTds < 50 || $maxTds > 5000 || $minTds >= $maxTds) {
+            throw new \InvalidArgumentException('Rentang Nutrisi TDS tidak valid (50–5000 ppm dan Maks harus lebih besar dari Min).');
+        }
+        if ($minTemp < 5 || $maxTemp > 50 || $minTemp >= $maxTemp) {
+            throw new \InvalidArgumentException('Rentang Suhu Air tidak valid (5–50°C dan Suhu Maks harus lebih besar dari Suhu Min).');
+        }
+        if ($harvestDays < 7 || $harvestDays > 365) {
+            throw new \InvalidArgumentException('Estimasi hari panen harus di antara 7–365 hari.');
+        }
+
+        $activeCatalog = $this->getActivePresets($deviceId);
+
+        if ($editingKey !== '') {
+            $slug = (string) preg_replace('/[^a-z0-9\-]+/', '', $editingKey);
+            if ($slug === '' || isset($builtins[$slug]) || $slug === 'custom') {
+                throw new \InvalidArgumentException('Kunci preset kustom tidak valid.');
+            }
+        } else {
+            $slug = self::buildCustomPresetSlug($name);
+            if (isset($activeCatalog[$slug])) {
+                $slug = substr($slug, 0, 42) . '-' . substr((string) time(), -4);
+            }
+        }
+
+        $words = preg_split('/\s+/', $name) ?: [$name];
+        $tag   = mb_substr((string) ($words[0] ?? $name), 0, 24);
+        $guide = $guideInput !== ''
+            ? mb_substr($guideInput, 0, 140)
+            : sprintf('Estimasi panen ±%d hari • Racikan kustom pengguna', $harvestDays);
+        $desc = sprintf(
+            'Racikan kustom %s: keasaman pH %.1f–%.1f, nutrisi puncak %d–%d ppm, dan suhu %.1f–%.1f°C.',
+            $name,
+            $minPh,
+            $maxPh,
+            $minTds,
+            $maxTds,
+            $minTemp,
+            $maxTemp
+        );
+
+        $stages = self::buildDefaultStages($harvestDays, $minTds, $maxTds);
+
+        $payload = [
+            'preset_key'   => $slug,
+            'device_id'    => $deviceId,
+            'name'         => $name,
+            'tag'          => $tag,
+            'guide'        => $guide,
+            'desc_text'    => $desc,
+            'min_ph'       => $minPh,
+            'max_ph'       => $maxPh,
+            'min_tds'      => $minTds,
+            'max_tds'      => $maxTds,
+            'min_temp'     => $minTemp,
+            'max_temp'     => $maxTemp,
+            'harvest_days' => $harvestDays,
+            'stages_json'  => $stages,
+            'is_builtin'   => false,
+            'is_deleted'   => false,
+            'updated_at'   => gmdate('Y-m-d\TH:i:s\Z'),
+        ];
+
+        if (SupabaseClient::canUseDirectDatabase()) {
+            $dbRow               = $payload;
+            $dbRow['stages_json'] = json_encode($stages, JSON_UNESCAPED_UNICODE);
+            $dbRow['updated_at'] = date('Y-m-d H:i:s');
+
+            $existing = $this->where('preset_key', $slug)->first();
+            if ($existing) {
+                $this->update($slug, $dbRow);
+            } else {
+                $dbRow['created_at'] = date('Y-m-d H:i:s');
+                $this->insert($dbRow);
+            }
+        } else {
+            $client = new SupabaseClient($customToken);
+            $client->upsert('plant_presets', $payload, 'preset_key');
+        }
+
+        return self::normalizePresetArray($payload);
+    }
+
+    /**
+     * Soft-delete Preset Tanaman Kustom (preset rekomendasi riset tetap terkunci aman).
+     */
+    public function deleteCustomPreset(string $deviceId, string $presetKey, ?string $customToken = null): bool
+    {
+        $builtins = self::getBuiltinPresets();
+        $cleanKey = strtolower(trim($presetKey));
+
+        if ($cleanKey === '' || isset($builtins[$cleanKey]) || $cleanKey === 'custom') {
+            throw new \InvalidArgumentException('Preset rekomendasi riset mendalam tidak dapat dihapus.');
+        }
+
+        if (SupabaseClient::canUseDirectDatabase()) {
+            return (bool) $this->where('preset_key', $cleanKey)
+                ->where('is_builtin', false)
+                ->set([
+                    'is_deleted' => true,
+                    'updated_at' => date('Y-m-d H:i:s'),
+                ])
+                ->update();
+        }
+
+        $client  = new SupabaseClient($customToken);
+        $patched = $client->patch('plant_presets', [
+            'preset_key' => 'eq.' . $cleanKey,
+            'is_builtin' => 'eq.false',
+        ], [
+            'is_deleted' => true,
+            'updated_at' => gmdate('Y-m-d\TH:i:s\Z'),
+        ]);
+
+        return $patched !== null;
     }
 }

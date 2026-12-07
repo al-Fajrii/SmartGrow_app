@@ -241,6 +241,21 @@ create index if not exists plant_presets_device_active_idx
 grant select, insert, update on table public.plant_presets to anon, authenticated, service_role;
 alter table public.plant_presets enable row level security;
 
+create policy "plant_presets_select_device" on public.plant_presets
+  for select to anon, authenticated
+  using ((is_builtin = true) or exists (
+    select 1 from public.devices d where d.device_id = plant_presets.device_id and d.is_active = true
+  ));
+
+create policy "plant_presets_insert_custom" on public.plant_presets
+  for insert to anon, authenticated
+  with check ((is_builtin = false) and (select private.can_write_device(plant_presets.device_id)));
+
+create policy "plant_presets_update_custom" on public.plant_presets
+  for update to anon, authenticated
+  using ((is_builtin = false) and (select private.can_write_device(plant_presets.device_id)))
+  with check ((is_builtin = false) and (select private.can_write_device(plant_presets.device_id)));
+
 -- 10. Fase Umur Tanam Otomatis (HST) & Hitung Mundur Panen
 alter table public.plant_presets
   add column if not exists harvest_days integer not null default 32 check (harvest_days >= 7 and harvest_days <= 365),
@@ -257,3 +272,85 @@ alter table public.device_controls
   add column if not exists light_off_hour smallint not null default 20 check (light_off_hour >= 0 and light_off_hour <= 23),
   add column if not exists tank_flush_interval_days smallint not null default 14 check (tank_flush_interval_days in (10, 14, 21, 30)),
   add column if not exists last_tank_flush_at date not null default ((now() at time zone 'Asia/Jakarta')::date);
+
+-- 12. Pembaruan RPC get_dashboard_state (Memuat Preset Riset + Preset Kustom + Log 24 Jam & 30 Hari)
+create or replace function public.get_dashboard_state(p_device_id text default 'SG-LITE-001')
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'device_id', p_device_id,
+    'threshold', (
+      select to_jsonb(t)
+      from (
+        select id, device_id, preset_key, coalesce(active_preset_slug, preset_key) as active_preset_slug,
+               min_ph, max_ph, min_tds, max_tds, min_temp, max_temp,
+               planted_at, growth_stage_auto, updated_at
+        from public.device_thresholds
+        where device_id = p_device_id
+        limit 1
+      ) t
+    ),
+    'presets', coalesce((
+      select jsonb_agg(to_jsonb(p) order by p.is_builtin desc, p.created_at asc)
+      from (
+        select preset_key, device_id, name, tag, guide, desc_text as "desc",
+               min_ph, max_ph, min_tds, max_tds, min_temp, max_temp,
+               harvest_days, stages_json, is_builtin, created_at
+        from public.plant_presets
+        where is_deleted = false
+          and (is_builtin = true or device_id = p_device_id or device_id is null)
+        order by is_builtin desc, created_at asc
+      ) p
+    ), '[]'::jsonb),
+    'controls', (
+      select to_jsonb(c)
+      from (
+        select id, device_id, pump_on, grow_light_on, grow_light_auto,
+               light_on_hour, light_off_hour,
+               nutrient_doser_auto, ph_adjuster_auto,
+               alert_extreme_enabled, auto_cutoff_pump, poll_interval_ms,
+               tank_flush_interval_days, last_tank_flush_at, updated_at
+        from public.device_controls
+        where device_id = p_device_id
+        limit 1
+      ) c
+    ),
+    'logs', coalesce((
+      select jsonb_agg(to_jsonb(l) order by l.log_id desc)
+      from (
+        select log_id, device_id, ph_value, tds_value, temperature, water_level, created_at
+        from public.sensor_logs
+        where device_id = p_device_id
+          and created_at >= (now() - interval '24 hours')
+        order by log_id desc
+        limit 48
+      ) l
+    ), (
+      select coalesce(jsonb_agg(to_jsonb(l2) order by l2.log_id desc), '[]'::jsonb)
+      from (
+        select log_id, device_id, ph_value, tds_value, temperature, water_level, created_at
+        from public.sensor_logs
+        where device_id = p_device_id
+        order by log_id desc
+        limit 24
+      ) l2
+    )),
+    'daily_logs', coalesce((
+      select jsonb_agg(to_jsonb(dl) order by dl.log_date desc)
+      from (
+        select id, device_id, log_date, avg_ph, min_ph, max_ph, avg_tds, avg_temp, water_level, sample_count, updated_at
+        from public.sensor_daily_logs
+        where device_id = p_device_id
+          and log_date >= ((now() at time zone 'Asia/Jakarta')::date - 30)
+        order by log_date desc
+        limit 31
+      ) dl
+    ), '[]'::jsonb)
+  );
+$$;
+
+grant execute on function public.get_dashboard_state(text) to anon, authenticated, service_role;

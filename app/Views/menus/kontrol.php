@@ -111,6 +111,19 @@
     $etaChipText = ! empty($gr['is_harvest_ready'])
         ? 'Siap Panen!'
         : (int) ($gr['days_remaining'] ?? 31) . ' hari lagi';
+
+    $builtinKeys     = ['selada', 'pakcoy', 'stroberi'];
+    $researchPresets = [];
+    $customPresets   = [];
+    foreach ($presetList as $pKey => $pItem) {
+        $isBuilt = ! empty($pItem['is_builtin']) || in_array((string) $pKey, $builtinKeys, true);
+        if ($isBuilt) {
+            $researchPresets[$pKey] = $pItem;
+        } else {
+            $customPresets[$pKey] = $pItem;
+        }
+    }
+    $isCurBuiltin = ! empty($curPreset['is_builtin']) || in_array((string) $curPresetKey, $builtinKeys, true);
 ?>
 
 <!-- Header Screen Kontrol Kebun -->
@@ -318,15 +331,19 @@
             </div>
         </div>
 
-        <!-- KOLOM KANAN / BAWAH: KATALOG PRESET TANAMAN TERUJI RISET & TARGET FASE AKTIF -->
+        <!-- KOLOM KANAN / BAWAH: PEMISAHAN REKOMENDASI RISET MENDALAM & CRUD PRESET KUSTOM -->
         <div class="col-12 col-lg-6">
-            <div class="section-heading">
-                <span class="text-truncate"><i class="bi bi-patch-check-fill me-1 text-success"></i>PILIH TANAMAN KEBUN</span>
+            <!-- 1. KATALOG REKOMENDASI RISET MENDALAM (TERKUNCI STANDAR ILMIAH) -->
+            <div class="section-heading mb-1">
+                <span class="text-truncate"><i class="bi bi-patch-check-fill me-1 text-success"></i>REKOMENDASI RISET MENDALAM</span>
                 <span class="section-pill-badge flex-shrink-0"><i class="bi bi-award-fill me-1"></i>Teruji Riset</span>
             </div>
+            <p class="preset-section-subnote mb-2">
+                Parameter pH, suhu, dan kurva nutrisi 3 fase telah dikalibrasi melalui riset agronomi hidroponik.
+            </p>
 
-            <div class="preset-catalog-list mb-4" id="presetCardsContainer">
-                <?php foreach ($presetList as $pKey => $pItem):
+            <div class="preset-catalog-list mb-3" id="researchPresetCardsContainer">
+                <?php foreach ($researchPresets as $pKey => $pItem):
                     $isAct     = ($curPresetKey === $pKey);
                     $iconCls   = $pKey === 'stroberi' ? 'bi-flower2' : ($pKey === 'pakcoy' ? 'bi-tree' : 'bi-flower3');
                     $pName     = $pItem['name'] ?? $pItem['tag'] ?? ucfirst((string) $pKey);
@@ -339,14 +356,17 @@
                     $pHarvest  = (int) ($pItem['harvest_days'] ?? 32);
                 ?>
                 <button type="button"
-                    class="preset-choice-card <?= $isAct ? 'active' : '' ?>"
+                    class="preset-choice-card is-research-card <?= $isAct ? 'active' : '' ?>"
                     data-preset-key="<?= esc($pKey) ?>"
                     onclick="selectPreset('<?= esc($pKey) ?>')">
                     <span class="preset-choice-icon">
                         <i class="bi <?= esc($iconCls) ?>"></i>
                     </span>
                     <span class="preset-choice-body">
-                        <span class="preset-choice-title"><?= esc($pName) ?></span>
+                        <span class="preset-title-row">
+                            <span class="preset-choice-title"><?= esc($pName) ?></span>
+                            <span class="preset-origin-tag is-research"><i class="bi bi-shield-fill-check"></i>Riset</span>
+                        </span>
                         <span class="preset-choice-guide"><?= esc($pGuide) ?></span>
                         <span class="preset-choice-meta">
                             Panen ±<?= esc($pHarvest) ?> hari &bull;
@@ -366,13 +386,109 @@
                 <?php endforeach; ?>
             </div>
 
+            <div class="preset-section-divider"></div>
+
+            <!-- 2. KATALOG PRESET KUSTOM PENGGUNA (CRUD: TAMBAH, PILIH, EDIT, HAPUS) -->
+            <div class="section-heading mb-1">
+                <div class="d-flex align-items-center gap-2 min-w-0">
+                    <span class="text-truncate"><i class="bi bi-sliders2 me-1 text-success"></i>PRESET KUSTOM SAYA</span>
+                    <span class="custom-count-pill" id="customPresetCountBadge"><?= count($customPresets) ?></span>
+                </div>
+                <button type="button" class="btn-add-preset flex-shrink-0" onclick="openPresetModal()">
+                    <i class="bi bi-plus-lg"></i>
+                    <span>Tambah Preset</span>
+                </button>
+            </div>
+            <p class="preset-section-subnote mb-2">
+                Racik dan kelola sendiri target pH, nutrisi, suhu, serta usia panen untuk jenis tanaman lainnya.
+            </p>
+
+            <div class="preset-catalog-list mb-4" id="customPresetCardsContainer">
+                <?php if (empty($customPresets)): ?>
+                    <div class="preset-empty-card">
+                        <div class="preset-empty-icon">
+                            <i class="bi bi-journal-plus"></i>
+                        </div>
+                        <div class="preset-empty-title">Belum Ada Preset Kustom</div>
+                        <p class="preset-empty-desc">
+                            Tambahkan preset racikan sendiri (misal Kangkung, Bayam, Cabai, atau Melon) sesuai kebutuhan kebun Anda.
+                        </p>
+                        <button type="button" class="sim-btn sim-btn-outline-green btn-sm px-3" onclick="openPresetModal()">
+                            <i class="bi bi-plus-circle"></i>
+                            <span>Buat Preset Kustom Pertama</span>
+                        </button>
+                    </div>
+                <?php else: ?>
+                    <?php foreach ($customPresets as $pKey => $pItem):
+                        $isAct     = ($curPresetKey === $pKey);
+                        $pName     = $pItem['name'] ?? $pItem['tag'] ?? ucfirst((string) $pKey);
+                        $pGuide    = $pItem['guide'] ?? 'Racikan nutrisi & pH kustom pengguna';
+                        $pPhMin    = number_format((float) ($pItem['min_ph'] ?? 5.5), 1, '.', '');
+                        $pPhMax    = number_format((float) ($pItem['max_ph'] ?? 6.5), 1, '.', '');
+                        $pStages   = (! empty($pItem['stages']) && is_array($pItem['stages'])) ? array_values($pItem['stages']) : [];
+                        $pTdsStart = ! empty($pStages) ? (int) $pStages[0]['min_tds'] : (int) ($pItem['min_tds'] ?? 500);
+                        $pTdsPeak  = (int) ($pItem['max_tds'] ?? 800);
+                        $pHarvest  = (int) ($pItem['harvest_days'] ?? 30);
+                    ?>
+                    <div class="preset-choice-card is-custom-card <?= $isAct ? 'active' : '' ?>"
+                        data-preset-key="<?= esc($pKey) ?>"
+                        role="button"
+                        tabindex="0"
+                        onclick="selectPreset('<?= esc($pKey) ?>')">
+                        <span class="preset-choice-icon is-custom-icon">
+                            <i class="bi bi-sliders"></i>
+                        </span>
+                        <span class="preset-choice-body">
+                            <span class="preset-title-row">
+                                <span class="preset-choice-title"><?= esc($pName) ?></span>
+                                <span class="preset-origin-tag is-custom">Kustom</span>
+                            </span>
+                            <span class="preset-choice-guide"><?= esc($pGuide) ?></span>
+                            <span class="preset-choice-meta">
+                                Panen ±<?= esc($pHarvest) ?> hari &bull;
+                                pH <?= esc($pPhMin) ?>–<?= esc($pPhMax) ?> &bull;
+                                <?= esc($pTdsStart) ?>–<?= esc($pTdsPeak) ?> ppm
+                            </span>
+                        </span>
+                        <span class="preset-card-right">
+                            <span class="preset-choice-status <?= $isAct ? 'is-active' : '' ?>">
+                                <?php if ($isAct): ?>
+                                    <i class="bi bi-check-circle-fill"></i>
+                                    <span>Dipakai</span>
+                                <?php else: ?>
+                                    <span>Pilih</span>
+                                <?php endif; ?>
+                            </span>
+                            <span class="preset-crud-actions">
+                                <button type="button" class="btn-preset-action"
+                                    title="Edit Preset <?= esc($pName) ?>"
+                                    aria-label="Edit Preset"
+                                    onclick="openPresetModal('<?= esc($pKey) ?>', event)">
+                                    <i class="bi bi-pencil-square"></i>
+                                </button>
+                                <button type="button" class="btn-preset-action is-delete"
+                                    title="Hapus Preset <?= esc($pName) ?>"
+                                    aria-label="Hapus Preset"
+                                    onclick="confirmDeletePreset('<?= esc($pKey) ?>', event)">
+                                    <i class="bi bi-trash3"></i>
+                                </button>
+                            </span>
+                        </span>
+                    </div>
+                    <?php endforeach; ?>
+                <?php endif; ?>
+            </div>
+
             <!-- Ringkasan Target Tanaman yang Sedang Aktif Sesuai Fase -->
             <div class="forest-summary-bar mb-3">
                 <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
                     <div class="fw-bold text-truncate" style="font-size: 0.88rem;" id="presetDetailTitle">
                         Target <?= esc($curPreset['name']) ?>
                     </div>
-                    <span class="code-chip-dark flex-shrink-0" id="summaryStageChip"><?= esc($gr['stage_base_label']) ?></span>
+                    <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                        <span class="code-chip-dark" id="summaryOriginChip"><?= $isCurBuiltin ? 'Riset Mendalam' : 'Preset Kustom' ?></span>
+                        <span class="code-chip-dark" id="summaryStageChip"><?= esc($gr['stage_base_label']) ?></span>
+                    </div>
                 </div>
                 <p class="mb-2" style="font-size: 0.74rem; color: rgba(246, 255, 249, 0.84); line-height: 1.45;"
                     id="presetDetailDesc">
@@ -403,8 +519,148 @@
                         Nutrisi Naik Bertahap Sesuai Usia Tanaman
                     </div>
                     <p class="mb-0" style="font-size: 0.73rem; color: var(--tp-muted); line-height: 1.5;">
-                        Bibit muda diberi nutrisi lebih ringan agar akar tidak stres, lalu otomatis dinaikkan saat tanaman bertambah besar hingga siap dipanen.
+                        Baik preset rekomendasi riset maupun preset kustom Anda otomatis menyesuaikan nutrisi ringan saat bibit dan meningkat bertahap hingga siap dipanen.
                     </p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL CRUD TAMBAH / EDIT PRESET KUSTOM -->
+<div class="modal fade" id="presetCrudModal" tabindex="-1" aria-labelledby="presetModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content preset-modal-content">
+            <div class="modal-header preset-modal-header">
+                <div class="d-flex align-items-center gap-2 min-w-0">
+                    <span class="preset-modal-icon">
+                        <i class="bi bi-sliders2"></i>
+                    </span>
+                    <div class="min-w-0">
+                        <h5 class="modal-title fw-bold text-truncate mb-0" id="presetModalTitle" style="font-size: 0.96rem;">
+                            Tambah Preset Kustom
+                        </h5>
+                        <small class="text-muted d-block" style="font-size: 0.7rem;" id="presetModalSubtitle">
+                            Simpan racikan target tanaman Anda ke Cloud
+                        </small>
+                    </div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+            </div>
+
+            <form id="presetCrudForm" onsubmit="submitCustomPresetForm(event)">
+                <div class="modal-body pt-3 pb-2">
+                    <input type="hidden" id="inputPresetEditingKey" value="">
+
+                    <div class="alert alert-danger py-2 px-3 mb-3 d-none" id="presetModalError"
+                        style="font-size: 0.74rem; border-radius: 12px;"></div>
+
+                    <div class="row g-2 mb-2">
+                        <div class="col-8">
+                            <label for="inputPresetName" class="preset-form-label">Nama Tanaman <span class="text-danger">*</span></label>
+                            <input type="text" id="inputPresetName" class="form-control custom-th-input"
+                                placeholder="Misal: Kangkung / Melon" maxlength="60" required>
+                        </div>
+                        <div class="col-4">
+                            <label for="inputPresetHarvestDays" class="preset-form-label">Panen (Hari)</label>
+                            <input type="number" id="inputPresetHarvestDays" class="form-control custom-th-input"
+                                min="7" max="365" step="1" inputmode="numeric" value="30" required>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="inputPresetGuide" class="preset-form-label">Catatan / Panduan Singkat (Opsional)</label>
+                        <input type="text" id="inputPresetGuide" class="form-control custom-th-input"
+                            placeholder="Misal: Daun renyah & tahan suhu hangat" maxlength="140">
+                    </div>
+
+                    <div class="preset-form-group-title mb-2">
+                        <i class="bi bi-droplet-half text-success me-1"></i>Ambang Batas Ideal Tanaman
+                    </div>
+
+                    <div class="custom-threshold-grid mb-2">
+                        <div>
+                            <label for="inputPresetMinPh" class="preset-form-label">pH Minimum</label>
+                            <input type="number" id="inputPresetMinPh" class="form-control custom-th-input"
+                                step="0.1" min="0" max="14" inputmode="decimal" value="5.5" required>
+                        </div>
+                        <div>
+                            <label for="inputPresetMaxPh" class="preset-form-label">pH Maksimum</label>
+                            <input type="number" id="inputPresetMaxPh" class="form-control custom-th-input"
+                                step="0.1" min="0" max="14" inputmode="decimal" value="6.5" required>
+                        </div>
+                        <div>
+                            <label for="inputPresetMinTds" class="preset-form-label">Nutrisi Min (ppm)</label>
+                            <input type="number" id="inputPresetMinTds" class="form-control custom-th-input"
+                                step="10" min="50" max="5000" inputmode="numeric" value="600" required>
+                        </div>
+                        <div>
+                            <label for="inputPresetMaxTds" class="preset-form-label">Nutrisi Maks (ppm)</label>
+                            <input type="number" id="inputPresetMaxTds" class="form-control custom-th-input"
+                                step="10" min="50" max="5000" inputmode="numeric" value="900" required>
+                        </div>
+                        <div>
+                            <label for="inputPresetMinTemp" class="preset-form-label">Suhu Min (°C)</label>
+                            <input type="number" id="inputPresetMinTemp" class="form-control custom-th-input"
+                                step="0.5" min="5" max="50" inputmode="decimal" value="18.0" required>
+                        </div>
+                        <div>
+                            <label for="inputPresetMaxTemp" class="preset-form-label">Suhu Maks (°C)</label>
+                            <input type="number" id="inputPresetMaxTemp" class="form-control custom-th-input"
+                                step="0.5" min="5" max="50" inputmode="decimal" value="28.0" required>
+                        </div>
+                    </div>
+
+                    <small class="text-muted d-block mb-3" style="font-size: 0.68rem; line-height: 1.4;">
+                        <i class="bi bi-magic text-success me-1"></i>Kurva 3 fase pertumbuhan (Bibit &rarr; Remaja &rarr; Dewasa) dibentuk otomatis menuju target nutrisi di atas.
+                    </small>
+
+                    <label class="preset-apply-switch-box" for="inputPresetApplyNow">
+                        <span class="min-w-0">
+                            <span class="d-block fw-bold" style="font-size: 0.77rem; color: var(--tp-ink);">Terapkan langsung ke kebun</span>
+                            <small class="text-muted d-block" style="font-size: 0.67rem;">Jadikan sebagai preset tanaman aktif saat ini</small>
+                        </span>
+                        <span class="form-check form-switch m-0">
+                            <input class="form-check-input touch-switch" type="checkbox" role="switch" id="inputPresetApplyNow" checked>
+                        </span>
+                    </label>
+                </div>
+
+                <div class="modal-footer preset-modal-footer">
+                    <button type="button" class="sim-btn sim-btn-outline-green flex-grow-1" data-bs-dismiss="modal">
+                        Batal
+                    </button>
+                    <button type="submit" class="sim-btn sim-btn-primary flex-grow-1" id="btnSavePresetSubmit">
+                        <i class="bi bi-check2-circle"></i>
+                        <span>Simpan Preset</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL KONFIRMASI HAPUS PRESET KUSTOM -->
+<div class="modal fade" id="deletePresetModal" tabindex="-1" aria-labelledby="deletePresetModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content preset-modal-content">
+            <div class="modal-body text-center p-4">
+                <div class="delete-preset-icon mx-auto mb-3">
+                    <i class="bi bi-trash3-fill"></i>
+                </div>
+                <h6 class="fw-bold mb-1" id="deletePresetModalTitle">Hapus Preset Kustom?</h6>
+                <p class="text-muted mb-3" style="font-size: 0.75rem; line-height: 1.45;" id="deletePresetModalDesc">
+                    Preset ini akan dihapus dari daftar racikan kustom Anda.
+                </p>
+                <div class="d-flex gap-2">
+                    <button type="button" class="sim-btn sim-btn-outline-green flex-grow-1" data-bs-dismiss="modal">
+                        Batal
+                    </button>
+                    <button type="button" class="sim-btn sim-btn-danger-solid flex-grow-1" id="btnConfirmDeletePreset"
+                        onclick="executeDeletePreset()">
+                        <i class="bi bi-trash3"></i>
+                        <span>Hapus</span>
+                    </button>
                 </div>
             </div>
         </div>

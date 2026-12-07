@@ -25,8 +25,8 @@ flowchart LR
    Memantau keasaman **pH Air**, kepekatan nutrisi **TDS (ppm)**, **Suhu Air (°C)**, dan **Level Air Tandon** (`Safe`, `Low`, `Empty`) secara langsung.
 2. **Grafik & Riwayat Dual-Rentang**  
    Visualisasi grafik interaktif untuk tren **24 Jam Terakhir** serta rekapitulasi rata-rata harian **1 Bulan (30 Hari)**.
-3. **Preset Tanaman Riset & Fase Umur Tanam Otomatis (HST)**  
-   Dilengkapi preset **Selada**, **Pakcoy**, dan **Stroberi** dengan kalender *Hari Setelah Tanam (HST)*, hitung mundur panen, serta penyesuaian target TDS otomatis mengikuti 3 fase tumbuh (*Bibit → Remaja/Berbunga → Dewasa/Berbuah*).
+3. **Katalog Preset Riset Mendalam & CRUD Preset Kustom + Fase HST**  
+   Memisahkan rekomendasi preset teruji riset (**Selada**, **Pakcoy**, **Stroberi**) yang terkunci standar ilmiah dari **Preset Kustom Pengguna** (Tambah, Pilih, Edit, Hapus), lengkap dengan kalender *Hari Setelah Tanam (HST)*, hitung mundur panen, dan kurva TDS 3 fase otomatis (*Bibit → Remaja → Dewasa*).
 4. **Kontrol Aktuator & Otomasi Perawatan**
    - Sakelar **Pompa Sirkulasi Air** dengan proteksi **Auto-Cutoff** saat air tandon habis (`Empty`).
    - **Jadwal Fotoperiode Lampu Tanam** otomatis sesuai jam WIB maupun kendali manual.

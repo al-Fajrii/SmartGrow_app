@@ -9,8 +9,10 @@ $routes->get('/', 'Home::index');
 $routes->get('api/telemetry', 'Home::telemetry');
 $routes->post('api/telemetry', 'Home::ingestTelemetry');
 
-// Endpoint Preset Tanaman Teruji Riset & Kalender Umur Tanam (HST)
+// Endpoint Preset Tanaman (Rekomendasi Riset + CRUD Preset Kustom) & Kalender Umur Tanam (HST)
 $routes->match(['GET', 'POST'], 'api/preset', 'Home::applyPreset');
+$routes->post('api/preset/save', 'Home::savePreset');
+$routes->post('api/preset/delete', 'Home::deletePreset');
 $routes->post('api/planting', 'Home::updatePlanting');
 
 // Endpoint Kontrol Aktuator & Pengaturan Proteksi (device_controls)

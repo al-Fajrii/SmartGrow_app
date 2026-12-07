@@ -47,6 +47,8 @@
             deviceId: <?= json_encode($device_id ?? 'SG-LITE-001') ?>,
             telemetryUrl: <?= json_encode(site_url('api/telemetry')) ?>,
             presetUrl: <?= json_encode(site_url('api/preset')) ?>,
+            presetSaveUrl: <?= json_encode(site_url('api/preset/save')) ?>,
+            presetDeleteUrl: <?= json_encode(site_url('api/preset/delete')) ?>,
             plantingUrl: <?= json_encode(site_url('api/planting')) ?>,
             controlUrl: <?= json_encode(site_url('api/control')) ?>,
             swUrl: <?= json_encode(base_url('sw.js')) ?>,
