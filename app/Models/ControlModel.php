@@ -16,6 +16,7 @@ class ControlModel extends Model
     protected $allowedFields = [
         'device_id',
         'pump_on',
+        'pump_auto',
         'grow_light_on',
         'grow_light_auto',
         'light_on_hour',
@@ -194,6 +195,7 @@ class ControlModel extends Model
             'id'                       => 0,
             'device_id'                => $deviceId,
             'pump_on'                  => true,
+            'pump_auto'                => true,
             'grow_light_on'            => (bool) $photo['effective_light_on'],
             'grow_light_auto'          => true,
             'light_on_hour'            => 6,
@@ -235,6 +237,7 @@ class ControlModel extends Model
             'id'                       => isset($row->id) ? (int) $row->id : 0,
             'device_id'                => (string) ($row->device_id ?? $deviceId),
             'pump_on'                  => $this->toBool($row->pump_on ?? null, true),
+            'pump_auto'                => $this->toBool($row->pump_auto ?? null, true),
             'grow_light_on'            => $this->toBool($row->grow_light_on ?? null, false),
             'grow_light_auto'          => $this->toBool($row->grow_light_auto ?? null, true),
             'light_on_hour'            => $onHour,
@@ -263,7 +266,7 @@ class ControlModel extends Model
         $client = new SupabaseClient();
         $rows   = $client->select('device_controls', [
             'device_id' => 'eq.' . $deviceId,
-            'select'    => 'id,device_id,pump_on,grow_light_on,grow_light_auto,light_on_hour,light_off_hour,nutrient_doser_auto,ph_adjuster_auto,alert_extreme_enabled,auto_cutoff_pump,poll_interval_ms,tank_flush_interval_days,last_tank_flush_at,updated_at',
+            'select'    => 'id,device_id,pump_on,pump_auto,grow_light_on,grow_light_auto,light_on_hour,light_off_hour,nutrient_doser_auto,ph_adjuster_auto,alert_extreme_enabled,auto_cutoff_pump,poll_interval_ms,tank_flush_interval_days,last_tank_flush_at,updated_at',
             'limit'     => 1,
         ]);
 
@@ -330,9 +333,19 @@ class ControlModel extends Model
             $flushAt = self::todayWib();
         }
 
+        if (array_key_exists('pump_auto', $changes)) {
+            $pumpAuto = $this->toBool($changes['pump_auto'], true);
+        } elseif (array_key_exists('pump_on', $changes)) {
+            // Menggeser sakelar pompa secara manual otomatis mengalihkan pompa ke mode Manual
+            $pumpAuto = false;
+        } else {
+            $pumpAuto = (bool) $current->pump_auto;
+        }
+
         $payload = [
             'device_id'                => $deviceId,
             'pump_on'                  => array_key_exists('pump_on', $changes) ? $this->toBool($changes['pump_on']) : $current->pump_on,
+            'pump_auto'                => $pumpAuto,
             'grow_light_on'            => $effectiveLight,
             'grow_light_auto'          => $lightAuto,
             'light_on_hour'            => $onHour,

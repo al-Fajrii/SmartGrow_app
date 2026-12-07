@@ -273,7 +273,71 @@ alter table public.device_controls
   add column if not exists tank_flush_interval_days smallint not null default 14 check (tank_flush_interval_days in (10, 14, 21, 30)),
   add column if not exists last_tank_flush_at date not null default ((now() at time zone 'Asia/Jakarta')::date);
 
--- 12. Pembaruan RPC get_dashboard_state (Memuat Preset Riset + Preset Kustom + Log 24 Jam & 30 Hari)
+-- 12. Sensor Kelembaban Tanah (%) & Otomasi Pompa Penyiraman (pump_auto)
+alter table public.sensor_logs
+  add column if not exists soil_moisture numeric(5,2) not null default 68.00 check (soil_moisture >= 0 and soil_moisture <= 100);
+
+alter table public.sensor_daily_logs
+  add column if not exists avg_moisture numeric(5,2) not null default 68.00 check (avg_moisture >= 0 and avg_moisture <= 100);
+
+alter table public.device_thresholds
+  add column if not exists min_moisture numeric(5,2) not null default 60.00 check (min_moisture >= 0 and min_moisture <= 100),
+  add column if not exists max_moisture numeric(5,2) not null default 80.00 check (max_moisture >= 0 and max_moisture <= 100 and max_moisture >= min_moisture);
+
+alter table public.plant_presets
+  add column if not exists min_moisture numeric(5,2) not null default 60.00 check (min_moisture >= 0 and min_moisture <= 100),
+  add column if not exists max_moisture numeric(5,2) not null default 80.00 check (max_moisture >= 0 and max_moisture <= 100 and max_moisture >= min_moisture);
+
+alter table public.device_controls
+  add column if not exists pump_auto boolean not null default true;
+
+create or replace function private.handle_empty_water_cutoff()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_min_moist numeric(5,2) := 60.00;
+  v_max_moist numeric(5,2) := 80.00;
+begin
+  if lower(trim(new.water_level)) = 'empty' then
+    update public.device_controls
+       set pump_on = false,
+           updated_at = now()
+     where device_id = new.device_id
+       and auto_cutoff_pump = true
+       and pump_on = true;
+    return new;
+  end if;
+
+  select coalesce(min_moisture, 60.00), coalesce(max_moisture, 80.00)
+    into v_min_moist, v_max_moist
+    from public.device_thresholds
+   where device_id = new.device_id
+   limit 1;
+
+  if new.soil_moisture < v_min_moist then
+    update public.device_controls
+       set pump_on = true,
+           updated_at = now()
+     where device_id = new.device_id
+       and pump_auto = true
+       and pump_on = false;
+  elsif new.soil_moisture >= v_max_moist then
+    update public.device_controls
+       set pump_on = false,
+           updated_at = now()
+     where device_id = new.device_id
+       and pump_auto = true
+       and pump_on = true;
+  end if;
+
+  return new;
+end;
+$$;
+
+-- 13. Pembaruan RPC get_dashboard_state (Memuat Preset Riset + Kustom + Kelembaban Tanah + Log 24 Jam & 30 Hari)
 create or replace function public.get_dashboard_state(p_device_id text default 'SG-LITE-001')
 returns jsonb
 language sql
@@ -288,6 +352,7 @@ as $$
       from (
         select id, device_id, preset_key, coalesce(active_preset_slug, preset_key) as active_preset_slug,
                min_ph, max_ph, min_tds, max_tds, min_temp, max_temp,
+               min_moisture, max_moisture,
                planted_at, growth_stage_auto, updated_at
         from public.device_thresholds
         where device_id = p_device_id
@@ -299,6 +364,7 @@ as $$
       from (
         select preset_key, device_id, name, tag, guide, desc_text as "desc",
                min_ph, max_ph, min_tds, max_tds, min_temp, max_temp,
+               min_moisture, max_moisture,
                harvest_days, stages_json, is_builtin, created_at
         from public.plant_presets
         where is_deleted = false
@@ -309,7 +375,7 @@ as $$
     'controls', (
       select to_jsonb(c)
       from (
-        select id, device_id, pump_on, grow_light_on, grow_light_auto,
+        select id, device_id, pump_on, pump_auto, grow_light_on, grow_light_auto,
                light_on_hour, light_off_hour,
                nutrient_doser_auto, ph_adjuster_auto,
                alert_extreme_enabled, auto_cutoff_pump, poll_interval_ms,
@@ -322,7 +388,7 @@ as $$
     'logs', coalesce((
       select jsonb_agg(to_jsonb(l) order by l.log_id desc)
       from (
-        select log_id, device_id, ph_value, tds_value, temperature, water_level, created_at
+        select log_id, device_id, ph_value, tds_value, temperature, soil_moisture, water_level, created_at
         from public.sensor_logs
         where device_id = p_device_id
           and created_at >= (now() - interval '24 hours')
@@ -332,7 +398,7 @@ as $$
     ), (
       select coalesce(jsonb_agg(to_jsonb(l2) order by l2.log_id desc), '[]'::jsonb)
       from (
-        select log_id, device_id, ph_value, tds_value, temperature, water_level, created_at
+        select log_id, device_id, ph_value, tds_value, temperature, soil_moisture, water_level, created_at
         from public.sensor_logs
         where device_id = p_device_id
         order by log_id desc
@@ -342,7 +408,7 @@ as $$
     'daily_logs', coalesce((
       select jsonb_agg(to_jsonb(dl) order by dl.log_date desc)
       from (
-        select id, device_id, log_date, avg_ph, min_ph, max_ph, avg_tds, avg_temp, water_level, sample_count, updated_at
+        select id, device_id, log_date, avg_ph, min_ph, max_ph, avg_tds, avg_temp, avg_moisture, water_level, sample_count, updated_at
         from public.sensor_daily_logs
         where device_id = p_device_id
           and log_date >= ((now() at time zone 'Asia/Jakarta')::date - 30)

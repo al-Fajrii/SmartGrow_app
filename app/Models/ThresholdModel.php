@@ -22,6 +22,8 @@ class ThresholdModel extends Model
         'max_tds',
         'min_temp',
         'max_temp',
+        'min_moisture',
+        'max_moisture',
         'planted_at',
         'growth_stage_auto',
         'updated_at',
@@ -78,8 +80,10 @@ class ThresholdModel extends Model
         $row->max_ph     = isset($row->max_ph) ? (float) $row->max_ph : 6.50;
         $row->min_tds    = isset($row->min_tds) ? (int) $row->min_tds : 500;
         $row->max_tds    = isset($row->max_tds) ? (int) $row->max_tds : 800;
-        $row->min_temp   = isset($row->min_temp) ? (float) $row->min_temp : 18.00;
-        $row->max_temp   = isset($row->max_temp) ? (float) $row->max_temp : 28.00;
+        $row->min_temp     = isset($row->min_temp) ? (float) $row->min_temp : 18.00;
+        $row->max_temp     = isset($row->max_temp) ? (float) $row->max_temp : 28.00;
+        $row->min_moisture = isset($row->min_moisture) ? (float) $row->min_moisture : 60.00;
+        $row->max_moisture = isset($row->max_moisture) ? (float) $row->max_moisture : 80.00;
 
         $rawPlanted             = isset($row->planted_at) ? substr(trim((string) $row->planted_at), 0, 10) : '';
         $row->planted_at        = preg_match('/^\d{4}-\d{2}-\d{2}$/', $rawPlanted) ? $rawPlanted : self::todayWib();
@@ -105,7 +109,7 @@ class ThresholdModel extends Model
         $client = new SupabaseClient();
         $rows   = $client->select('device_thresholds', [
             'device_id' => 'eq.' . $deviceId,
-            'select'    => 'id,device_id,preset_key,active_preset_slug,min_ph,max_ph,min_tds,max_tds,min_temp,max_temp,planted_at,growth_stage_auto,updated_at',
+            'select'    => 'id,device_id,preset_key,active_preset_slug,min_ph,max_ph,min_tds,max_tds,min_temp,max_temp,min_moisture,max_moisture,planted_at,growth_stage_auto,updated_at',
             'limit'     => 1,
         ]);
 
@@ -141,6 +145,8 @@ class ThresholdModel extends Model
             'max_tds'            => (int) $values['max_tds'],
             'min_temp'           => round((float) $values['min_temp'], 2),
             'max_temp'           => round((float) $values['max_temp'], 2),
+            'min_moisture'       => round((float) ($values['min_moisture'] ?? 60.0), 2),
+            'max_moisture'       => round((float) ($values['max_moisture'] ?? 80.0), 2),
             'planted_at'         => $plantedAt,
             'growth_stage_auto'  => $stageAuto,
             'updated_at'         => gmdate('Y-m-d\TH:i:s\Z'),

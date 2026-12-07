@@ -15,6 +15,7 @@ class SensorModel extends Model
         'ph_value',
         'tds_value',
         'temperature',
+        'soil_moisture',
         'water_level',
         'created_at',
     ];
@@ -35,13 +36,14 @@ class SensorModel extends Model
             return null;
         }
 
-        $row->log_id      = isset($row->log_id) ? (int) $row->log_id : 0;
-        $row->device_id   = (string) ($row->device_id ?? 'SG-LITE-001');
-        $row->ph_value    = isset($row->ph_value) ? round((float) $row->ph_value, 2) : 0.0;
-        $row->tds_value   = isset($row->tds_value) ? (int) $row->tds_value : 0;
-        $row->temperature = isset($row->temperature) ? round((float) $row->temperature, 2) : 0.0;
-        $row->water_level = trim((string) ($row->water_level ?? 'Safe'));
-        $row->created_at  = SupabaseClient::formatLocalTimestamp(isset($row->created_at) ? (string) $row->created_at : null);
+        $row->log_id        = isset($row->log_id) ? (int) $row->log_id : 0;
+        $row->device_id     = (string) ($row->device_id ?? 'SG-LITE-001');
+        $row->ph_value      = isset($row->ph_value) ? round((float) $row->ph_value, 2) : 0.0;
+        $row->tds_value     = isset($row->tds_value) ? (int) $row->tds_value : 0;
+        $row->temperature   = isset($row->temperature) ? round((float) $row->temperature, 2) : 0.0;
+        $row->soil_moisture = isset($row->soil_moisture) ? round((float) $row->soil_moisture, 1) : 68.0;
+        $row->water_level   = trim((string) ($row->water_level ?? 'Safe'));
+        $row->created_at    = SupabaseClient::formatLocalTimestamp(isset($row->created_at) ? (string) $row->created_at : null);
 
         return $row;
     }
@@ -62,7 +64,7 @@ class SensorModel extends Model
         $client = new SupabaseClient();
         $rows   = $client->select('sensor_logs', [
             'device_id' => 'eq.' . $deviceId,
-            'select'    => 'log_id,device_id,ph_value,tds_value,temperature,water_level,created_at',
+            'select'    => 'log_id,device_id,ph_value,tds_value,temperature,soil_moisture,water_level,created_at',
             'order'     => 'log_id.desc',
             'limit'     => 1,
         ]);
@@ -89,7 +91,7 @@ class SensorModel extends Model
         $client = new SupabaseClient();
         $rows   = $client->select('sensor_logs', [
             'device_id' => 'eq.' . $deviceId,
-            'select'    => 'log_id,device_id,ph_value,tds_value,temperature,water_level,created_at',
+            'select'    => 'log_id,device_id,ph_value,tds_value,temperature,soil_moisture,water_level,created_at',
             'order'     => 'log_id.desc',
             'limit'     => $limit,
         ]);
@@ -124,7 +126,7 @@ class SensorModel extends Model
         $client = new SupabaseClient();
         $rows   = $client->select('sensor_daily_logs', [
             'device_id' => 'eq.' . $deviceId,
-            'select'    => 'id,device_id,log_date,avg_ph,min_ph,max_ph,avg_tds,avg_temp,water_level,sample_count,updated_at',
+            'select'    => 'id,device_id,log_date,avg_ph,min_ph,max_ph,avg_tds,avg_temp,avg_moisture,water_level,sample_count,updated_at',
             'order'     => 'log_date.desc',
             'limit'     => $days,
         ]);
@@ -144,12 +146,16 @@ class SensorModel extends Model
             $waterLevelNorm = 'Safe';
         }
 
+        $moisture = isset($values['soil_moisture']) ? round((float) $values['soil_moisture'], 2) : 68.0;
+        $moisture = max(0.0, min(100.0, $moisture));
+
         $payload = [
-            'device_id'   => (string) ($values['device_id'] ?? 'SG-LITE-001'),
-            'ph_value'    => round((float) ($values['ph_value'] ?? 6.0), 2),
-            'tds_value'   => (int) ($values['tds_value'] ?? 600),
-            'temperature' => round((float) ($values['temperature'] ?? 25.0), 2),
-            'water_level' => $waterLevelNorm,
+            'device_id'     => (string) ($values['device_id'] ?? 'SG-LITE-001'),
+            'ph_value'      => round((float) ($values['ph_value'] ?? 6.0), 2),
+            'tds_value'     => (int) ($values['tds_value'] ?? 600),
+            'temperature'   => round((float) ($values['temperature'] ?? 25.0), 2),
+            'soil_moisture' => $moisture,
+            'water_level'   => $waterLevelNorm,
         ];
 
         if (SupabaseClient::canUseDirectDatabase()) {

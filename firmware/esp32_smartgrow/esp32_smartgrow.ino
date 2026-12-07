@@ -42,6 +42,7 @@
 // Catatan: Gunakan pin ADC1 (GPIO 32-39) untuk sensor analog agar tidak bentrok
 // dengan modul Wi-Fi ESP32 (ADC2 tidak aktif saat Wi-Fi menyala).
 // ============================================================================
+constexpr int PIN_SOIL_MOISTURE   = 32; // Modul Capacitive Soil Moisture v1.2 (0-100%) -> ADC1
 constexpr int PIN_PH_SENSOR       = 34; // Modul pH Analog (PH-4502C / Gravity pH) -> ADC1
 constexpr int PIN_TDS_SENSOR      = 35; // Modul Gravity Analog TDS Meter -> ADC1
 constexpr int PIN_DS18B20         = 4;  // Sensor Suhu Air DS18B20 (+ resistor pull-up 4.7k ke 3.3V)
@@ -73,6 +74,10 @@ constexpr float PH_VOLT_PER_UNIT        = -0.18f; // Perubahan tegangan per kena
 // Kalibrasi TDS: sesuaikan faktor pengali dengan larutan kalibrasi TDS (misal 500 / 1000 ppm)
 constexpr float TDS_CALIBRATION_FACTOR  = 1.00f;
 
+// Kalibrasi Capacitive Soil Moisture v1.2 (ADC 12-bit: nilai kering di udara > nilai basah di air)
+constexpr int   SOIL_ADC_AIR_DRY        = 3100;  // Nilai ADC saat probe kering di udara
+constexpr int   SOIL_ADC_WATER_WET      = 1350;  // Nilai ADC saat probe dicelup air (100% basah)
+
 // Interval operasional sistem fisik (ms)
 constexpr unsigned long DEFAULT_SYNC_MS = 5000;   // Sinkronisasi sakelar & preset APK default
 constexpr unsigned long TELEMETRY_MS    = 15000;  // Pengiriman rutin data sensor ke Supabase
@@ -84,6 +89,7 @@ DallasTemperature tempSensor(&oneWire);
 
 struct SmartGrowState {
   bool          pumpOn            = true;
+  bool          pumpAuto          = true;
   bool          growLightOn       = false;
   bool          growLightAuto     = true;
   int           lightOnHour       = 6;
@@ -100,17 +106,22 @@ struct SmartGrowState {
   int           maxTds            = 800;
   float         minTemp           = 18.0f;
   float         maxTemp           = 28.0f;
+  float         minMoisture       = 60.0f;
+  float         maxMoisture       = 80.0f;
 } state;
+
+bool autoIrrigationActive = false;
 
 unsigned long lastSyncMs      = 0;
 unsigned long lastTelemetryMs = 0;
 unsigned long lastTdsDoseMs   = 0;
 unsigned long lastPhDoseMs    = 0;
 
-float  prevPh   = -99.0f;
-int    prevTds  = -999;
-float  prevTemp = -99.0f;
-String prevWl   = "";
+float  prevPh       = -99.0f;
+int    prevTds      = -999;
+float  prevTemp     = -99.0f;
+float  prevMoisture = -99.0f;
+String prevWl       = "";
 
 // ============================================================================
 // FILTER MEDIAN ADC & PEMBACAAN SENSOR FISIK
@@ -161,6 +172,28 @@ int readTdsSensor(float tempC) {
   if (tdsRaw < 0.0f)    tdsRaw = 0.0f;
   if (tdsRaw > 5000.0f) tdsRaw = 5000.0f;
   return (int)roundf(tdsRaw);
+}
+
+float readSoilMoisturePct() {
+  int samples[ADC_SAMPLE_COUNT];
+  for (int i = 0; i < ADC_SAMPLE_COUNT; i++) {
+    samples[i] = analogRead(PIN_SOIL_MOISTURE);
+    delay(6);
+  }
+  for (int i = 0; i < ADC_SAMPLE_COUNT - 1; i++) {
+    for (int j = i + 1; j < ADC_SAMPLE_COUNT; j++) {
+      if (samples[j] < samples[i]) {
+        int tmp    = samples[i];
+        samples[i] = samples[j];
+        samples[j] = tmp;
+      }
+    }
+  }
+  int medianAdc = samples[ADC_SAMPLE_COUNT / 2];
+  float pct = ((float)(SOIL_ADC_AIR_DRY - medianAdc) / (float)(SOIL_ADC_AIR_DRY - SOIL_ADC_WATER_WET)) * 100.0f;
+  if (pct < 0.0f)   pct = 0.0f;
+  if (pct > 100.0f) pct = 100.0f;
+  return roundf(pct * 10.0f) / 10.0f;
 }
 
 String readWaterLevel() {
@@ -215,9 +248,9 @@ void syncFromMobileApk() {
   client.setInsecure();
   HTTPClient http;
 
-  // 1. Ambil status kontrol aktuator & jadwal lampu dari APK
+  // 1. Ambil status kontrol aktuator, mode siram otomatis, & jadwal lampu dari APK
   String ctrlUrl = String(SUPABASE_URL) + "/rest/v1/device_controls?device_id=eq." + DEVICE_ID
-                 + "&select=pump_on,grow_light_on,grow_light_auto,light_on_hour,light_off_hour,"
+                 + "&select=pump_on,pump_auto,grow_light_on,grow_light_auto,light_on_hour,light_off_hour,"
                  + "nutrient_doser_auto,ph_adjuster_auto,auto_cutoff_pump,poll_interval_ms&limit=1";
   if (http.begin(client, ctrlUrl)) {
     addSupabaseHeaders(http, false);
@@ -226,6 +259,7 @@ void syncFromMobileApk() {
       if (!deserializeJson(doc, http.getString()) && doc.is<JsonArray>() && doc.size() > 0) {
         JsonObject c            = doc[0];
         state.pumpOn            = c["pump_on"] | true;
+        state.pumpAuto          = c["pump_auto"].isNull() ? true : (bool)c["pump_auto"];
         state.growLightOn       = c["grow_light_on"] | false;
         state.growLightAuto     = c["grow_light_auto"] | true;
         state.lightOnHour       = c["light_on_hour"] | 6;
@@ -242,9 +276,9 @@ void syncFromMobileApk() {
     http.end();
   }
 
-  // 2. Ambil target ambang batas tanaman & fase HST aktif dari APK
+  // 2. Ambil target ambang batas tanaman (termasuk kelembaban tanah) & fase HST aktif dari APK
   String thUrl = String(SUPABASE_URL) + "/rest/v1/device_thresholds?device_id=eq." + DEVICE_ID
-               + "&select=preset_key,active_preset_slug,min_ph,max_ph,min_tds,max_tds,min_temp,max_temp&limit=1";
+               + "&select=preset_key,active_preset_slug,min_ph,max_ph,min_tds,max_tds,min_temp,max_temp,min_moisture,max_moisture&limit=1";
   if (http.begin(client, thUrl)) {
     addSupabaseHeaders(http, false);
     if (http.GET() == 200) {
@@ -259,18 +293,21 @@ void syncFromMobileApk() {
         state.maxTds       = t["max_tds"] | 800;
         state.minTemp      = t["min_temp"] | 18.0f;
         state.maxTemp      = t["max_temp"] | 28.0f;
+        state.minMoisture  = t["min_moisture"] | 60.0f;
+        state.maxMoisture  = t["max_moisture"] | 80.0f;
       }
     }
     http.end();
   }
 
-  Serial.printf("[SYNC APK] Preset=%s (pH %.1f-%.1f | %d-%d ppm) | Pompa=%s | Lampu=%s\n",
+  Serial.printf("[SYNC APK] Preset=%s (pH %.1f-%.1f | %d-%d ppm | Tanah %.0f-%.0f%%) | ModePompa=%s | Lampu=%s\n",
                 state.activePreset.c_str(), state.minPh, state.maxPh, state.minTds, state.maxTds,
-                state.pumpOn ? "ON" : "OFF",
+                state.minMoisture, state.maxMoisture,
+                state.pumpAuto ? "AUTO" : (state.pumpOn ? "MANUAL-ON" : "MANUAL-OFF"),
                 resolveEffectiveLightState() ? "ON" : "OFF");
 }
 
-void sendTelemetryToApk(float ph, int tds, float tempC, const String& waterLevel) {
+void sendTelemetryToApk(float ph, int tds, float tempC, float soilMoisture, const String& waterLevel) {
   if (WiFi.status() != WL_CONNECTED) return;
 
   WiFiClientSecure client;
@@ -283,18 +320,19 @@ void sendTelemetryToApk(float ph, int tds, float tempC, const String& waterLevel
     http.addHeader("Prefer", "return=minimal");
 
     JsonDocument body;
-    body["device_id"]   = DEVICE_ID;
-    body["ph_value"]    = serialized(String(ph, 2));
-    body["tds_value"]   = tds;
-    body["temperature"] = serialized(String(tempC, 2));
-    body["water_level"] = waterLevel;
+    body["device_id"]     = DEVICE_ID;
+    body["ph_value"]      = serialized(String(ph, 2));
+    body["tds_value"]     = tds;
+    body["temperature"]   = serialized(String(tempC, 2));
+    body["soil_moisture"] = serialized(String(soilMoisture, 1));
+    body["water_level"]   = waterLevel;
 
     String payload;
     serializeJson(body, payload);
     int httpCode = http.POST(payload);
 
-    Serial.printf("[TELEMETRI] pH=%.2f | TDS=%d ppm | Suhu=%.1fC | Air=%s -> HTTP %d\n",
-                  ph, tds, tempC, waterLevel.c_str(), httpCode);
+    Serial.printf("[TELEMETRI] pH=%.2f | TDS=%d ppm | Suhu=%.1fC | Tanah=%.0f%% | Air=%s -> HTTP %d\n",
+                  ph, tds, tempC, soilMoisture, waterLevel.c_str(), httpCode);
     http.end();
   }
 }
@@ -310,11 +348,25 @@ void pulseDosingPump(int relayPin, const char* pumpLabel) {
   digitalWrite(relayPin, RELAY_OFF);
 }
 
-void runHardwareControl(float ph, int tds, const String& waterLevel) {
+void runHardwareControl(float ph, int tds, float soilMoisture, const String& waterLevel) {
   bool allowPump = state.pumpOn;
+
+  // Histeresis penyiraman otomatis berdasarkan sensor kelembaban tanah ketika mode AUTO aktif
+  if (state.pumpAuto) {
+    if (soilMoisture < state.minMoisture) {
+      autoIrrigationActive = true;
+    } else if (soilMoisture >= state.maxMoisture) {
+      autoIrrigationActive = false;
+    }
+    allowPump = autoIrrigationActive || state.pumpOn;
+  } else {
+    autoIrrigationActive = false;
+  }
+
   if (waterLevel == "Empty" && state.autoCutoffPump) {
-    allowPump = false;
-    Serial.println("!!! [PROTEKSI] Tandon air kosong (Empty)! Pompa sirkulasi dimatikan otomatis.");
+    allowPump            = false;
+    autoIrrigationActive = false;
+    Serial.println("!!! [PROTEKSI] Tandon air kosong (Empty)! Pompa penyiraman dimatikan otomatis.");
   }
 
   bool lightShouldOn = resolveEffectiveLightState();
@@ -394,20 +446,22 @@ void loop() {
 
   unsigned long now = millis();
 
-  float  tempC = readWaterTempC();
-  float  ph    = readPhSensor();
-  int    tds   = readTdsSensor(tempC);
-  String wl    = readWaterLevel();
+  float  tempC    = readWaterTempC();
+  float  ph       = readPhSensor();
+  int    tds      = readTdsSensor(tempC);
+  float  moisture = readSoilMoisturePct();
+  String wl       = readWaterLevel();
 
   bool significantChange = (fabs(ph - prevPh) >= 0.15f)
                         || (abs(tds - prevTds) >= 35)
                         || (fabs(tempC - prevTemp) >= 0.5f)
+                        || (fabs(moisture - prevMoisture) >= 3.0f)
                         || (wl != prevWl);
 
   if (now - lastSyncMs >= state.pollIntervalMs) {
     lastSyncMs = now;
     syncFromMobileApk();
-    runHardwareControl(ph, tds, wl);
+    runHardwareControl(ph, tds, moisture, wl);
   }
 
   if ((significantChange && (now - lastTelemetryMs >= 4000)) || (now - lastTelemetryMs >= TELEMETRY_MS)) {
@@ -415,9 +469,10 @@ void loop() {
     prevPh          = ph;
     prevTds         = tds;
     prevTemp        = tempC;
+    prevMoisture    = moisture;
     prevWl          = wl;
-    sendTelemetryToApk(ph, tds, tempC, wl);
-    runHardwareControl(ph, tds, wl);
+    sendTelemetryToApk(ph, tds, tempC, moisture, wl);
+    runHardwareControl(ph, tds, moisture, wl);
   }
 
   delay(500);

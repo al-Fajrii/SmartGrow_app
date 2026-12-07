@@ -26,6 +26,8 @@ class PresetModel extends Model
         'max_tds',
         'min_temp',
         'max_temp',
+        'min_moisture',
+        'max_moisture',
         'harvest_days',
         'stages_json',
         'is_builtin',
@@ -75,6 +77,8 @@ class PresetModel extends Model
                 'max_tds'      => 800,
                 'min_temp'     => 18.00,
                 'max_temp'     => 28.00,
+                'min_moisture' => 60.00,
+                'max_moisture' => 80.00,
                 'harvest_days' => 32,
                 'is_builtin'   => true,
                 'desc'         => 'Takaran nutrisi, keasaman pH, dan suhu air dijaga otomatis sesuai fase umur Selada.',
@@ -119,6 +123,8 @@ class PresetModel extends Model
                 'max_tds'      => 1400,
                 'min_temp'     => 18.00,
                 'max_temp'     => 28.00,
+                'min_moisture' => 60.00,
+                'max_moisture' => 78.00,
                 'harvest_days' => 28,
                 'is_builtin'   => true,
                 'desc'         => 'Takaran nutrisi, keasaman pH, dan suhu air dijaga otomatis sesuai fase umur Pakcoy.',
@@ -163,6 +169,8 @@ class PresetModel extends Model
                 'max_tds'      => 1500,
                 'min_temp'     => 16.00,
                 'max_temp'     => 25.00,
+                'min_moisture' => 55.00,
+                'max_moisture' => 75.00,
                 'harvest_days' => 65,
                 'is_builtin'   => true,
                 'desc'         => 'Takaran nutrisi, keasaman pH, dan suhu air dijaga otomatis sesuai fase umur Stroberi.',
@@ -267,6 +275,8 @@ class PresetModel extends Model
         $maxTd       = (int) ($arr['max_tds'] ?? ($fallback['max_tds'] ?? 800));
         $minTp       = round((float) ($arr['min_temp'] ?? ($fallback['min_temp'] ?? 18.0)), 2);
         $maxTp       = round((float) ($arr['max_temp'] ?? ($fallback['max_temp'] ?? 28.0)), 2);
+        $minMoist    = round((float) ($arr['min_moisture'] ?? ($fallback['min_moisture'] ?? 60.0)), 1);
+        $maxMoist    = round((float) ($arr['max_moisture'] ?? ($fallback['max_moisture'] ?? 80.0)), 1);
         $harvestDays = (int) ($arr['harvest_days'] ?? ($fallback['harvest_days'] ?? 32));
         if ($harvestDays < 7) {
             $harvestDays = 32;
@@ -332,6 +342,8 @@ class PresetModel extends Model
             'max_tds'      => $maxTd,
             'min_temp'     => $minTp,
             'max_temp'     => $maxTp,
+            'min_moisture' => $minMoist,
+            'max_moisture' => $maxMoist,
             'harvest_days' => $harvestDays,
             'stages'       => $stages,
             'is_builtin'   => $isBuiltin,
@@ -470,7 +482,7 @@ class PresetModel extends Model
                 $rows   = $client->select('plant_presets', [
                     'is_deleted' => 'eq.false',
                     'or'         => '(is_builtin.eq.true,device_id.eq.' . $deviceId . ',device_id.is.null)',
-                    'select'     => 'preset_key,device_id,name,tag,guide,desc_text,min_ph,max_ph,min_tds,max_tds,min_temp,max_temp,harvest_days,stages_json,is_builtin,created_at',
+                    'select'     => 'preset_key,device_id,name,tag,guide,desc_text,min_ph,max_ph,min_tds,max_tds,min_temp,max_temp,min_moisture,max_moisture,harvest_days,stages_json,is_builtin,created_at',
                     'order'      => 'is_builtin.desc,created_at.asc',
                 ]);
             }
@@ -535,6 +547,8 @@ class PresetModel extends Model
         $maxTds      = isset($input['max_tds']) ? (int) $input['max_tds'] : 900;
         $minTemp     = isset($input['min_temp']) ? round((float) $input['min_temp'], 2) : 18.00;
         $maxTemp     = isset($input['max_temp']) ? round((float) $input['max_temp'], 2) : 28.00;
+        $minMoist    = isset($input['min_moisture']) ? round((float) $input['min_moisture'], 1) : 60.0;
+        $maxMoist    = isset($input['max_moisture']) ? round((float) $input['max_moisture'], 1) : 80.0;
         $harvestDays = isset($input['harvest_days']) ? (int) $input['harvest_days'] : 30;
         $guideInput  = trim((string) ($input['guide'] ?? ''));
 
@@ -546,6 +560,9 @@ class PresetModel extends Model
         }
         if ($minTemp < 5 || $maxTemp > 50 || $minTemp >= $maxTemp) {
             throw new \InvalidArgumentException('Rentang Suhu Air tidak valid (5–50°C dan Suhu Maks harus lebih besar dari Suhu Min).');
+        }
+        if ($minMoist < 0 || $maxMoist > 100 || $minMoist >= $maxMoist) {
+            throw new \InvalidArgumentException('Rentang Kelembaban Tanah tidak valid (0–100% dan Maks harus lebih besar dari Min).');
         }
         if ($harvestDays < 7 || $harvestDays > 365) {
             throw new \InvalidArgumentException('Estimasi hari panen harus di antara 7–365 hari.');
@@ -571,14 +588,16 @@ class PresetModel extends Model
             ? mb_substr($guideInput, 0, 140)
             : sprintf('Estimasi panen ±%d hari • Racikan kustom pengguna', $harvestDays);
         $desc = sprintf(
-            'Racikan kustom %s: keasaman pH %.1f–%.1f, nutrisi puncak %d–%d ppm, dan suhu %.1f–%.1f°C.',
+            'Racikan kustom %s: pH %.1f–%.1f, nutrisi puncak %d–%d ppm, suhu %.1f–%.1f°C, dan kelembaban tanah %d–%d%%.',
             $name,
             $minPh,
             $maxPh,
             $minTds,
             $maxTds,
             $minTemp,
-            $maxTemp
+            $maxTemp,
+            (int) round($minMoist),
+            (int) round($maxMoist)
         );
 
         $stages = self::buildDefaultStages($harvestDays, $minTds, $maxTds);
@@ -596,6 +615,8 @@ class PresetModel extends Model
             'max_tds'      => $maxTds,
             'min_temp'     => $minTemp,
             'max_temp'     => $maxTemp,
+            'min_moisture' => $minMoist,
+            'max_moisture' => $maxMoist,
             'harvest_days' => $harvestDays,
             'stages_json'  => $stages,
             'is_builtin'   => false,

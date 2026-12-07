@@ -16,6 +16,8 @@ const BUILTIN_PRESETS = {
         max_tds: 800,
         min_temp: 18.00,
         max_temp: 28.00,
+        min_moisture: 60,
+        max_moisture: 80,
         harvest_days: 32,
         is_builtin: true,
         desc: 'Takaran nutrisi, keasaman pH, dan suhu air dijaga otomatis sesuai fase umur Selada.',
@@ -36,6 +38,8 @@ const BUILTIN_PRESETS = {
         max_tds: 1400,
         min_temp: 18.00,
         max_temp: 28.00,
+        min_moisture: 60,
+        max_moisture: 78,
         harvest_days: 28,
         is_builtin: true,
         desc: 'Takaran nutrisi, keasaman pH, dan suhu air dijaga otomatis sesuai fase umur Pakcoy.',
@@ -56,6 +60,8 @@ const BUILTIN_PRESETS = {
         max_tds: 1500,
         min_temp: 16.00,
         max_temp: 25.00,
+        min_moisture: 55,
+        max_moisture: 75,
         harvest_days: 65,
         is_builtin: true,
         desc: 'Takaran nutrisi, keasaman pH, dan suhu air dijaga otomatis sesuai fase umur Stroberi.',
@@ -78,7 +84,9 @@ let latestActiveThreshold = {
     min_tds: 350,
     max_tds: 500,
     min_temp: 18.0,
-    max_temp: 28.0
+    max_temp: 28.0,
+    min_moisture: 60,
+    max_moisture: 80
 };
 
 const CACHE_STORAGE_KEY = 'smartgrow_telemetry_cache_v3';
@@ -113,6 +121,7 @@ let lastAutoSyncedLightSig = '';
 
 let latestControlsState = {
     pump_on: true,
+    pump_auto: true,
     grow_light_on: false,
     grow_light_auto: true,
     light_on_hour: 6,
@@ -469,6 +478,8 @@ function normalizePresetItem(raw) {
     const maxTds = parseInt(raw.max_tds ?? (fallback ? fallback.max_tds : 800), 10);
     const minTemp = Number(raw.min_temp ?? (fallback ? fallback.min_temp : 18.0));
     const maxTemp = Number(raw.max_temp ?? (fallback ? fallback.max_temp : 28.0));
+    const minMoisture = Number(raw.min_moisture ?? (fallback ? fallback.min_moisture : 60));
+    const maxMoisture = Number(raw.max_moisture ?? (fallback ? fallback.max_moisture : 80));
     const harvestDays = Math.max(7, parseInt(raw.harvest_days ?? (fallback ? fallback.harvest_days : 30), 10));
 
     let rawStages = raw.stages || raw.stages_json || null;
@@ -485,8 +496,8 @@ function normalizePresetItem(raw) {
             : `Estimasi panen ±${harvestDays} hari • Racikan kustom pengguna`);
     const desc = String(raw.desc || raw.desc_text || '').trim()
         || (isBuiltin
-            ? `Takaran nutrisi, keasaman pH ${minPh.toFixed(2)}–${maxPh.toFixed(2)}, dan suhu ${minTemp.toFixed(1)}–${maxTemp.toFixed(1)}°C dijaga otomatis sesuai fase umur ${name}.`
-            : `Racikan kustom ${name}: keasaman pH ${minPh.toFixed(1)}–${maxPh.toFixed(1)}, nutrisi puncak ${minTds}–${maxTds} ppm, dan suhu ${minTemp.toFixed(1)}–${maxTemp.toFixed(1)}°C.`);
+            ? `Takaran nutrisi, keasaman pH ${minPh.toFixed(2)}–${maxPh.toFixed(2)}, suhu ${minTemp.toFixed(1)}–${maxTemp.toFixed(1)}°C, dan kelembaban tanah ${Math.round(minMoisture)}–${Math.round(maxMoisture)}% dijaga otomatis.`
+            : `Racikan kustom ${name}: pH ${minPh.toFixed(1)}–${maxPh.toFixed(1)}, nutrisi puncak ${minTds}–${maxTds} ppm, suhu ${minTemp.toFixed(1)}–${maxTemp.toFixed(1)}°C, dan kelembaban tanah ${Math.round(minMoisture)}–${Math.round(maxMoisture)}%.`);
 
     return {
         key,
@@ -499,6 +510,8 @@ function normalizePresetItem(raw) {
         max_tds: maxTds,
         min_temp: minTemp,
         max_temp: maxTemp,
+        min_moisture: minMoisture,
+        max_moisture: maxMoisture,
         harvest_days: harvestDays,
         stages,
         is_builtin: isBuiltin,
@@ -557,6 +570,7 @@ function renderPresetCards(activeKey = currentActivePresetKey) {
             const phRange = `${Number(item.min_ph).toFixed(1)}–${Number(item.max_ph).toFixed(1)}`;
             const startTds = Array.isArray(item.stages) && item.stages.length > 0 ? item.stages[0].min_tds : item.min_tds;
             const tdsRange = `${startTds}–${item.max_tds}`;
+            const moistRange = `${Math.round(item.min_moisture ?? 60)}–${Math.round(item.max_moisture ?? 80)}`;
             const harvestDays = parseInt(item.harvest_days || 32, 10);
             const iconCls = pKey === 'stroberi'
                 ? 'bi-flower2'
@@ -580,7 +594,7 @@ function renderPresetCards(activeKey = currentActivePresetKey) {
                             <span class="preset-origin-tag is-research"><i class="bi bi-shield-fill-check"></i>Riset</span>
                         </span>
                         <span class="preset-choice-guide">${safeGuide}</span>
-                        <span class="preset-choice-meta">Panen ±${harvestDays} hari &bull; pH ${phRange} &bull; ${tdsRange} ppm</span>
+                        <span class="preset-choice-meta">Panen ±${harvestDays} hari &bull; pH ${phRange} &bull; ${tdsRange} ppm &bull; Tanah ${moistRange}%</span>
                     </span>
                     <span class="preset-choice-status ${isAct ? 'is-active' : ''}">
                         ${statusHtml}
@@ -617,6 +631,7 @@ function renderPresetCards(activeKey = currentActivePresetKey) {
                 const phRange = `${Number(item.min_ph).toFixed(1)}–${Number(item.max_ph).toFixed(1)}`;
                 const startTds = Array.isArray(item.stages) && item.stages.length > 0 ? item.stages[0].min_tds : item.min_tds;
                 const tdsRange = `${startTds}–${item.max_tds}`;
+                const moistRange = `${Math.round(item.min_moisture ?? 60)}–${Math.round(item.max_moisture ?? 80)}`;
                 const harvestDays = parseInt(item.harvest_days || 30, 10);
 
                 const statusHtml = isAct
@@ -638,7 +653,7 @@ function renderPresetCards(activeKey = currentActivePresetKey) {
                                 <span class="preset-origin-tag is-custom">Kustom</span>
                             </span>
                             <span class="preset-choice-guide">${safeGuide}</span>
-                            <span class="preset-choice-meta">Panen ±${harvestDays} hari &bull; pH ${phRange} &bull; ${tdsRange} ppm</span>
+                            <span class="preset-choice-meta">Panen ±${harvestDays} hari &bull; pH ${phRange} &bull; ${tdsRange} ppm &bull; Tanah ${moistRange}%</span>
                         </span>
                         <span class="preset-card-right">
                             <span class="preset-choice-status ${isAct ? 'is-active' : ''}">
@@ -815,6 +830,7 @@ function formatWibTimestamp(isoStr) {
 
 const ALLOWED_CONTROL_KEYS = [
     'pump_on',
+    'pump_auto',
     'grow_light_on',
     'grow_light_auto',
     'light_on_hour',
@@ -843,6 +859,7 @@ function buildCleanControlsPayload(deviceId) {
     return {
         device_id: deviceId || 'SG-LITE-001',
         pump_on: Boolean(latestControlsState.pump_on),
+        pump_auto: latestControlsState.pump_auto !== undefined ? Boolean(latestControlsState.pump_auto) : true,
         grow_light_on: Boolean(photo.effective_light_on),
         grow_light_auto: lightAuto,
         light_on_hour: onH,
@@ -942,6 +959,8 @@ function buildPayloadFromSupabaseRows(deviceId, rawLogsDesc, thresholdRow, contr
     let maxTds = thresholdRow ? parseInt(thresholdRow.max_tds, 10) : 800;
     const minTemp = thresholdRow ? Number(thresholdRow.min_temp) : 18.0;
     const maxTemp = thresholdRow ? Number(thresholdRow.max_temp) : 28.0;
+    const minMoisture = thresholdRow && thresholdRow.min_moisture !== undefined ? Number(thresholdRow.min_moisture) : 60;
+    const maxMoisture = thresholdRow && thresholdRow.max_moisture !== undefined ? Number(thresholdRow.max_moisture) : 80;
 
     const rawSlug = thresholdRow
         ? String(thresholdRow.active_preset_slug || thresholdRow.preset_key || '').trim().toLowerCase()
@@ -982,6 +1001,8 @@ function buildPayloadFromSupabaseRows(deviceId, rawLogsDesc, thresholdRow, contr
                 max_tds: growth.target_max_tds,
                 min_temp: minTemp,
                 max_temp: maxTemp,
+                min_moisture: minMoisture,
+                max_moisture: maxMoisture,
                 planted_at: growth.planted_at,
                 growth_stage_auto: true,
                 updated_at: new Date().toISOString()
@@ -997,6 +1018,7 @@ function buildPayloadFromSupabaseRows(deviceId, rawLogsDesc, thresholdRow, contr
         ph_value: Number(r.ph_value || 0),
         tds_value: parseInt(r.tds_value || 0, 10),
         temperature: Number(r.temperature || 0),
+        soil_moisture: Number(r.soil_moisture ?? 68),
         water_level: String(r.water_level || 'Safe').trim(),
         created_at: formatWibTimestamp(r.created_at)
     }));
@@ -1006,6 +1028,7 @@ function buildPayloadFromSupabaseRows(deviceId, rawLogsDesc, thresholdRow, contr
     const phVal = hasData ? latest.ph_value : 0;
     const tdsVal = hasData ? latest.tds_value : 0;
     const tempVal = hasData ? latest.temperature : 0;
+    const moistureVal = hasData ? latest.soil_moisture : 0;
     const wlVal = hasData ? latest.water_level : '-';
     const alerts = [];
 
@@ -1065,6 +1088,26 @@ function buildPayloadFromSupabaseRows(deviceId, rawLogsDesc, thresholdRow, contr
         }
     }
 
+    let moistureStatus = 'Menunggu Data', moistureTone = 'secondary', moistureIcon = 'bi-hourglass-split';
+    if (hasData) {
+        if (moistureVal < minMoisture) {
+            const veryDry = moistureVal < Math.max(20, minMoisture - 18);
+            moistureStatus = veryDry ? 'Sangat Kering!' : 'Tanah Kering';
+            moistureTone = veryDry ? 'danger' : 'warning';
+            moistureIcon = 'bi-exclamation-triangle-fill';
+            alerts.push(`Kelembaban tanah kurang (${Math.round(moistureVal)}%)`);
+        } else if (moistureVal > maxMoisture) {
+            moistureStatus = 'Terlalu Basah';
+            moistureTone = 'warning';
+            moistureIcon = 'bi-moisture';
+            alerts.push(`Media tanah terlalu basah (${Math.round(moistureVal)}%)`);
+        } else {
+            moistureStatus = 'Lembab Ideal';
+            moistureTone = 'success';
+            moistureIcon = 'bi-check-circle-fill';
+        }
+    }
+
     const wlLow = wlVal.toLowerCase();
     let waterStatus = 'Menunggu Data', waterTone = 'secondary', waterIcon = 'bi-hourglass-split';
     if (hasData && wlVal !== '' && wlVal !== '-') {
@@ -1091,6 +1134,7 @@ function buildPayloadFromSupabaseRows(deviceId, rawLogsDesc, thresholdRow, contr
 
     const ctrl = controlRow ? {
         pump_on: Boolean(controlRow.pump_on),
+        pump_auto: controlRow.pump_auto !== undefined ? Boolean(controlRow.pump_auto) : true,
         grow_light_on: Boolean(controlRow.grow_light_on),
         grow_light_auto: controlRow.grow_light_auto !== undefined ? Boolean(controlRow.grow_light_auto) : true,
         light_on_hour: controlRow.light_on_hour !== undefined ? parseInt(controlRow.light_on_hour, 10) : 6,
@@ -1143,6 +1187,8 @@ function buildPayloadFromSupabaseRows(deviceId, rawLogsDesc, thresholdRow, contr
             max_tds: maxTds,
             min_temp: minTemp.toFixed(1),
             max_temp: maxTemp.toFixed(1),
+            min_moisture: Math.round(minMoisture),
+            max_moisture: Math.round(maxMoisture),
             planted_at: growth.planted_at,
             growth_stage_auto: stageAuto
         },
@@ -1162,6 +1208,11 @@ function buildPayloadFromSupabaseRows(deviceId, rawLogsDesc, thresholdRow, contr
         temp_status: tempStatus,
         temp_tone: tempTone,
         temp_icon: tempIcon,
+        soil_moisture: moistureVal,
+        moisture_formatted: hasData ? String(Math.round(moistureVal)) : '0',
+        moisture_status: moistureStatus,
+        moisture_tone: moistureTone,
+        moisture_icon: moistureIcon,
         water_level: wlVal,
         water_status: waterStatus,
         water_tone: waterTone,
@@ -1174,6 +1225,7 @@ function buildPayloadFromSupabaseRows(deviceId, rawLogsDesc, thresholdRow, contr
             max_ph: Number(d.max_ph || d.avg_ph || 0),
             avg_tds: parseInt(d.avg_tds || 0, 10),
             avg_temp: Number(d.avg_temp || 0),
+            avg_moisture: Number(d.avg_moisture ?? 68),
             water_level: String(d.water_level || 'Safe').trim(),
             sample_count: parseInt(d.sample_count || 1, 10)
         })),
@@ -1257,11 +1309,17 @@ function renderHistoryChart(logs24h, forceRebuild = false) {
         ? sourceRows.map(d => Number(d.avg_tds || 0))
         : sourceRows.map(r => Number(r.tds_value || 0));
 
+    const moistureSeries = isMonthly
+        ? sourceRows.map(d => Number(d.avg_moisture ?? 68))
+        : sourceRows.map(r => Number(r.soil_moisture ?? 68));
+
     const chartSignature = `${currentTimeRange}:${currentChartMode}`;
     if (telemetryChart && !forceRebuild && telemetryChart.$sig === chartSignature) {
         telemetryChart.data.labels = labels;
         if (currentChartMode === 'tds') {
             telemetryChart.data.datasets[0].data = tdsSeries;
+        } else if (currentChartMode === 'moisture') {
+            telemetryChart.data.datasets[0].data = moistureSeries;
         } else {
             telemetryChart.data.datasets[0].data = phSeries;
             telemetryChart.data.datasets[1].data = tempSeries;
@@ -1290,33 +1348,48 @@ function renderHistoryChart(logs24h, forceRebuild = false) {
                 yAxisID: 'y'
             }
         ]
-        : [
-            {
-                label: isMonthly ? 'Rata-rata pH' : 'Keasaman pH',
-                data: phSeries,
-                borderColor: '#188655',
-                backgroundColor: 'rgba(24, 134, 85, 0.14)',
-                borderWidth: 2.5,
-                pointRadius: ptRadius,
-                pointHoverRadius: 4.5,
-                fill: true,
-                tension: 0.32,
-                yAxisID: 'y'
-            },
-            {
-                label: isMonthly ? 'Rata-rata Suhu (°C)' : 'Suhu Air (°C)',
-                data: tempSeries,
-                borderColor: '#d97706',
-                backgroundColor: 'rgba(217, 119, 6, 0.08)',
-                borderWidth: 2,
-                borderDash: [4, 3],
-                pointRadius: 1.8,
-                pointHoverRadius: 4,
-                fill: false,
-                tension: 0.32,
-                yAxisID: 'y1'
-            }
-        ];
+        : (currentChartMode === 'moisture'
+            ? [
+                {
+                    label: isMonthly ? 'Rata-rata Kelembaban Tanah (%)' : 'Kelembaban Tanah (%)',
+                    data: moistureSeries,
+                    borderColor: '#0d9488',
+                    backgroundColor: 'rgba(13, 148, 136, 0.15)',
+                    borderWidth: 2.5,
+                    pointRadius: ptRadius,
+                    pointHoverRadius: 4.5,
+                    fill: true,
+                    tension: 0.32,
+                    yAxisID: 'y'
+                }
+            ]
+            : [
+                {
+                    label: isMonthly ? 'Rata-rata pH' : 'Keasaman pH',
+                    data: phSeries,
+                    borderColor: '#188655',
+                    backgroundColor: 'rgba(24, 134, 85, 0.14)',
+                    borderWidth: 2.5,
+                    pointRadius: ptRadius,
+                    pointHoverRadius: 4.5,
+                    fill: true,
+                    tension: 0.32,
+                    yAxisID: 'y'
+                },
+                {
+                    label: isMonthly ? 'Rata-rata Suhu (°C)' : 'Suhu Air (°C)',
+                    data: tempSeries,
+                    borderColor: '#d97706',
+                    backgroundColor: 'rgba(217, 119, 6, 0.08)',
+                    borderWidth: 2,
+                    borderDash: [4, 3],
+                    pointRadius: 1.8,
+                    pointHoverRadius: 4,
+                    fill: false,
+                    tension: 0.32,
+                    yAxisID: 'y1'
+                }
+            ]);
 
     const maxXTicks = isMonthly ? 6 : 5;
     const scales = currentChartMode === 'tds'
@@ -1333,7 +1406,21 @@ function renderHistoryChart(logs24h, forceRebuild = false) {
                 ticks: { font: { size: 10, weight: '600' }, color: '#0e6240' }
             }
         }
-        : {
+        : (currentChartMode === 'moisture'
+            ? {
+                x: {
+                    grid: { display: false },
+                    ticks: { maxTicksLimit: maxXTicks, font: { size: 10, weight: '600' }, color: '#607168' }
+                },
+                y: {
+                    position: 'left',
+                    suggestedMin: 20,
+                    suggestedMax: 100,
+                    grid: { color: 'rgba(96, 113, 104, 0.12)' },
+                    ticks: { font: { size: 10, weight: '600' }, color: '#0f766e' }
+                }
+            }
+            : {
             x: {
                 grid: { display: false },
                 ticks: { maxTicksLimit: maxXTicks, font: { size: 10, weight: '600' }, color: '#607168' }
@@ -1356,7 +1443,7 @@ function renderHistoryChart(logs24h, forceRebuild = false) {
                 grid: { drawOnChartArea: false },
                 ticks: { font: { size: 10, weight: '600' }, color: '#b7791f' }
             }
-        };
+        });
 
     telemetryChart = new Chart(canvas.getContext('2d'), {
         type: 'line',
@@ -1404,7 +1491,7 @@ function renderHistoryTable() {
 
     if (isMonthly) {
         if (!Array.isArray(latestDailyLogs) || latestDailyLogs.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-3">Belum ada ringkasan bulanan</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-3">Belum ada ringkasan bulanan</td></tr>';
             return;
         }
         const rows = [...latestDailyLogs].slice(-10).reverse().map(day => {
@@ -1413,12 +1500,14 @@ function renderHistoryTable() {
                 ? 'bg-success-subtle text-success'
                 : (wl === 'low' ? 'bg-warning-subtle text-warning-emphasis' : 'bg-danger-subtle text-danger');
             const wlLabel = wl === 'safe' ? 'Aman' : (wl === 'low' ? 'Menipis' : (wl === 'empty' ? 'Habis' : day.water_level));
+            const moistAvg = Math.round(Number(day.avg_moisture ?? 68));
             return `
                 <tr>
                     <td class="ps-2 text-muted fw-semibold">${formatShortIndoDate(day.log_date)}</td>
                     <td class="fw-bold">${Number(day.avg_ph).toFixed(2)}</td>
                     <td>${day.avg_tds} <small class="text-muted">ppm</small></td>
                     <td>${Number(day.avg_temp).toFixed(1)}°C</td>
+                    <td>${moistAvg}%</td>
                     <td class="pe-2"><span class="badge rounded-pill ${badgeClass}">${wlLabel}</span></td>
                 </tr>
             `;
@@ -1428,7 +1517,7 @@ function renderHistoryTable() {
     }
 
     if (!Array.isArray(latestRecentLogs) || latestRecentLogs.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-3">Belum ada catatan air</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-3">Belum ada catatan sensor</td></tr>';
         return;
     }
 
@@ -1439,12 +1528,14 @@ function renderHistoryTable() {
             : (wl === 'low' ? 'bg-warning-subtle text-warning-emphasis' : 'bg-danger-subtle text-danger');
         const wlLabel = wl === 'safe' ? 'Aman' : (wl === 'low' ? 'Menipis' : (wl === 'empty' ? 'Habis' : row.water_level));
         const timeStr = row.created_at ? String(row.created_at).slice(11, 16) || row.created_at : '-';
+        const moistVal = Math.round(Number(row.soil_moisture ?? 68));
         return `
             <tr>
                 <td class="ps-2 text-muted fw-semibold">${timeStr}</td>
                 <td class="fw-bold">${Number(row.ph_value).toFixed(2)}</td>
                 <td>${row.tds_value} <small class="text-muted">ppm</small></td>
                 <td>${Number(row.temperature).toFixed(1)}°C</td>
+                <td>${moistVal}%</td>
                 <td class="pe-2"><span class="badge rounded-pill ${badgeClass}">${wlLabel}</span></td>
             </tr>
         `;
@@ -1463,11 +1554,13 @@ function setChartTimeRange(range) {
 }
 
 function setChartMetricMode(mode) {
-    currentChartMode = mode === 'tds' ? 'tds' : 'env';
+    currentChartMode = (mode === 'tds' || mode === 'moisture') ? mode : 'env';
     const btnEnv = document.getElementById('btnChartModeEnv');
     const btnTds = document.getElementById('btnChartModeTds');
+    const btnMoist = document.getElementById('btnChartModeMoisture');
     if (btnEnv) btnEnv.classList.toggle('active', currentChartMode === 'env');
     if (btnTds) btnTds.classList.toggle('active', currentChartMode === 'tds');
+    if (btnMoist) btnMoist.classList.toggle('active', currentChartMode === 'moisture');
     renderHistoryChart(null, true);
 }
 
@@ -1503,7 +1596,9 @@ function renderTelemetryAndThresholds(data, options = { isCachedHydration: false
             min_tds: parseInt(th.min_tds || 350, 10),
             max_tds: parseInt(th.max_tds || 500, 10),
             min_temp: Number(th.min_temp || 18.0),
-            max_temp: Number(th.max_temp || 28.0)
+            max_temp: Number(th.max_temp || 28.0),
+            min_moisture: Number(th.min_moisture ?? 60),
+            max_moisture: Number(th.max_moisture ?? 80)
         };
 
         const computedGrowth = data.growth
@@ -1528,10 +1623,16 @@ function renderTelemetryAndThresholds(data, options = { isCachedHydration: false
         const heroTemp = document.getElementById('heroCellTemp');
         if (heroTemp) heroTemp.textContent = `${th.min_temp}–${th.max_temp}°C`;
 
+        const minMoistTxt = Math.round(th.min_moisture ?? 60);
+        const maxMoistTxt = Math.round(th.max_moisture ?? 80);
+
+        const heroMoist = document.getElementById('heroCellMoisture');
+        if (heroMoist) heroMoist.textContent = `${minMoistTxt}–${maxMoistTxt}%`;
+
         const bannerSummaryEl = document.getElementById('bannerThresholdSummary');
         if (bannerSummaryEl) {
             bannerSummaryEl.innerHTML =
-                `Target: pH ${th.min_ph}–${th.max_ph} &bull; ${th.min_tds}–${th.max_tds} ppm &bull; ${th.min_temp}–${th.max_temp}°C`;
+                `Target: pH ${th.min_ph}–${th.max_ph} &bull; ${th.min_tds}–${th.max_tds} ppm &bull; ${th.min_temp}–${th.max_temp}°C &bull; Tanah ${minMoistTxt}–${maxMoistTxt}%`;
         }
 
         const rPh = document.getElementById('rangePh');
@@ -1542,6 +1643,9 @@ function renderTelemetryAndThresholds(data, options = { isCachedHydration: false
 
         const rTemp = document.getElementById('rangeTemp');
         if (rTemp) rTemp.textContent = `${th.min_temp}–${th.max_temp}°C`;
+
+        const rMoist = document.getElementById('rangeMoisture');
+        if (rMoist) rMoist.textContent = `${minMoistTxt}–${maxMoistTxt}%`;
 
         const titleEl = document.getElementById('presetDetailTitle');
         if (titleEl) titleEl.textContent = `Target ${friendlyName}`;
@@ -1557,6 +1661,9 @@ function renderTelemetryAndThresholds(data, options = { isCachedHydration: false
 
         const cellTemp = document.getElementById('dbCellTemp');
         if (cellTemp) cellTemp.textContent = `${th.min_temp}–${th.max_temp}°C`;
+
+        const cellMoist = document.getElementById('dbCellMoisture');
+        if (cellMoist) cellMoist.textContent = `${minMoistTxt}–${maxMoistTxt}%`;
 
         renderPresetCards(currentActivePresetKey);
     }
@@ -1619,10 +1726,11 @@ function renderTelemetryAndThresholds(data, options = { isCachedHydration: false
         }
     }
 
-    // 6. Update Keempat Kartu Kondisi Air
+    // 6. Update Kelima Kartu Kondisi Air & Kelembaban Tanah
     updateCardUI('cardBoxPh', data.ph_tone, 'valPh', data.ph_formatted, 'iconPh', data.ph_icon, 'textPh', data.ph_status);
     updateCardUI('cardBoxTds', data.tds_tone, 'valTds', data.tds_value, 'iconTds', data.tds_icon, 'textTds', data.tds_status);
     updateCardUI('cardBoxTemp', data.temp_tone, 'valTemp', data.temp_formatted, 'iconTemp', data.temp_icon, 'textTemp', data.temp_status);
+    updateCardUI('cardBoxMoisture', data.moisture_tone || 'success', 'valMoisture', data.moisture_formatted ?? Math.round(data.soil_moisture ?? 0), 'iconMoisture', data.moisture_icon || 'bi-check-circle-fill', 'textMoisture', data.moisture_status || 'Lembab Ideal');
     updateCardUI('cardBoxWater', data.water_tone, 'valWater', translateWaterLevel(data.water_level), 'iconWater', data.water_icon, 'textWater', data.water_status);
 
     // 7. Update Grafik (24 Jam / 1 Bulan) & Tabel Riwayat
@@ -1642,9 +1750,30 @@ function renderTelemetryAndThresholds(data, options = { isCachedHydration: false
 }
 
 function syncControlsUI(ctrl, photoperiodOpt = null, tankFlushOpt = null) {
+    const isPumpOn = Boolean(ctrl.pump_on);
+    const isPumpAuto = ctrl.pump_auto !== undefined ? Boolean(ctrl.pump_auto) : true;
+    const minMoistTarget = Math.round(latestActiveThreshold.min_moisture ?? 60);
+
     const togglePump = document.getElementById('togglePompaAir');
-    if (togglePump) togglePump.checked = Boolean(ctrl.pump_on);
-    applyToggleVisual('PompaAir', Boolean(ctrl.pump_on));
+    if (togglePump) togglePump.checked = isPumpOn;
+
+    const btnAutoPump = document.getElementById('btnAutoPump');
+    if (btnAutoPump) {
+        btnAutoPump.classList.toggle('active', isPumpAuto);
+        const sp = btnAutoPump.querySelector('span');
+        if (sp) sp.textContent = isPumpAuto ? 'AUTO' : 'MANUAL';
+    }
+
+    const iconPump = document.getElementById('iconPompaAir');
+    if (iconPump) iconPump.classList.toggle('is-active', isPumpOn || isPumpAuto);
+
+    const statusPump = document.getElementById('statusPompaAir');
+    if (statusPump) {
+        statusPump.textContent = isPumpAuto
+            ? (isPumpOn ? `Menyiram Otomatis (Tanah < ${minMoistTarget}%)` : `Siaga Otomatis (Aktif < ${minMoistTarget}%)`)
+            : (isPumpOn ? 'Manual: Menyala' : 'Manual: Mati');
+        statusPump.className = `${isPumpOn ? 'text-success' : 'text-muted'} fw-semibold d-block text-truncate`;
+    }
 
     const photo = photoperiodOpt || evaluatePhotoperiodJs(
         ctrl.grow_light_auto !== false,
@@ -1691,13 +1820,16 @@ function syncControlsUI(ctrl, photoperiodOpt = null, tankFlushOpt = null) {
 
     const heroEquipText = document.getElementById('heroEquipText');
     if (heroEquipText) {
-        const parts = [ctrl.pump_on ? 'Pompa Menyala' : 'Pompa Mati'];
+        const pumpPart = isPumpAuto
+            ? (isPumpOn ? 'Siram Auto (ON)' : 'Siram Auto (Siaga)')
+            : (isPumpOn ? 'Pompa Menyala' : 'Pompa Mati');
+        const parts = [pumpPart];
         if (photo.grow_light_auto) {
             parts.push('Lampu Terjadwal');
         } else if (effectiveLight) {
             parts.push('Lampu ON');
         }
-        parts.push((ctrl.nutrient_doser_auto || ctrl.ph_adjuster_auto) ? 'Otomasi Aktif' : 'Mode Manual');
+        parts.push((isPumpAuto || ctrl.nutrient_doser_auto || ctrl.ph_adjuster_auto) ? 'Otomasi Aktif' : 'Mode Manual');
         heroEquipText.textContent = parts.join(' • ');
     }
 
@@ -1820,6 +1952,8 @@ async function savePresetDirectToSupabase(deviceId, presetObj, customPlantedAt =
         max_tds: growth.target_max_tds,
         min_temp: presetObj.min_temp,
         max_temp: presetObj.max_temp,
+        min_moisture: presetObj.min_moisture ?? 60,
+        max_moisture: presetObj.max_moisture ?? 80,
         planted_at: growth.planted_at,
         growth_stage_auto: stageAuto,
         updated_at: new Date().toISOString()
@@ -1940,6 +2074,8 @@ function openPresetModal(presetKey = '', event = null) {
     const maxTdsIn = document.getElementById('inputPresetMaxTds');
     const minTempIn = document.getElementById('inputPresetMinTemp');
     const maxTempIn = document.getElementById('inputPresetMaxTemp');
+    const minMoistIn = document.getElementById('inputPresetMinMoisture');
+    const maxMoistIn = document.getElementById('inputPresetMaxMoisture');
     const applyIn = document.getElementById('inputPresetApplyNow');
 
     if (existing) {
@@ -1955,6 +2091,8 @@ function openPresetModal(presetKey = '', event = null) {
         if (maxTdsIn) maxTdsIn.value = String(existing.max_tds);
         if (minTempIn) minTempIn.value = Number(existing.min_temp).toFixed(1);
         if (maxTempIn) maxTempIn.value = Number(existing.max_temp).toFixed(1);
+        if (minMoistIn) minMoistIn.value = String(Math.round(existing.min_moisture ?? 60));
+        if (maxMoistIn) maxMoistIn.value = String(Math.round(existing.max_moisture ?? 80));
         if (applyIn) applyIn.checked = (currentActivePresetKey === existing.key);
     } else {
         if (titleEl) titleEl.textContent = 'Tambah Preset Kustom';
@@ -1969,6 +2107,8 @@ function openPresetModal(presetKey = '', event = null) {
         if (maxTdsIn) maxTdsIn.value = '950';
         if (minTempIn) minTempIn.value = '18.0';
         if (maxTempIn) maxTempIn.value = '28.0';
+        if (minMoistIn) minMoistIn.value = '60';
+        if (maxMoistIn) maxMoistIn.value = '80';
         if (applyIn) applyIn.checked = true;
     }
 
@@ -1992,7 +2132,7 @@ async function saveCustomPresetDirectToSupabase(deviceId, formPayload) {
     const shortTag = (words[0] || formPayload.name).slice(0, 24);
     const cleanGuide = String(formPayload.guide || '').trim()
         || `Estimasi panen ±${formPayload.harvest_days} hari • Racikan kustom pengguna`;
-    const cleanDesc = `Racikan kustom ${formPayload.name}: keasaman pH ${formPayload.min_ph.toFixed(1)}–${formPayload.max_ph.toFixed(1)}, nutrisi puncak ${formPayload.min_tds}–${formPayload.max_tds} ppm, dan suhu ${formPayload.min_temp.toFixed(1)}–${formPayload.max_temp.toFixed(1)}°C.`;
+    const cleanDesc = `Racikan kustom ${formPayload.name}: pH ${formPayload.min_ph.toFixed(1)}–${formPayload.max_ph.toFixed(1)}, nutrisi puncak ${formPayload.min_tds}–${formPayload.max_tds} ppm, suhu ${formPayload.min_temp.toFixed(1)}–${formPayload.max_temp.toFixed(1)}°C, dan kelembaban tanah ${Math.round(formPayload.min_moisture)}–${Math.round(formPayload.max_moisture)}%.`;
     const stages = buildDefaultStagesJs(formPayload.harvest_days, formPayload.min_tds, formPayload.max_tds);
 
     const dbPayload = {
@@ -2008,6 +2148,8 @@ async function saveCustomPresetDirectToSupabase(deviceId, formPayload) {
         max_tds: formPayload.max_tds,
         min_temp: formPayload.min_temp,
         max_temp: formPayload.max_temp,
+        min_moisture: formPayload.min_moisture,
+        max_moisture: formPayload.max_moisture,
         harvest_days: formPayload.harvest_days,
         stages_json: stages,
         is_builtin: false,
@@ -2051,6 +2193,8 @@ async function submitCustomPresetForm(event) {
     const maxTds = parseInt(document.getElementById('inputPresetMaxTds')?.value || '0', 10);
     const minTemp = Number(document.getElementById('inputPresetMinTemp')?.value);
     const maxTemp = Number(document.getElementById('inputPresetMaxTemp')?.value);
+    const minMoisture = Number(document.getElementById('inputPresetMinMoisture')?.value ?? 60);
+    const maxMoisture = Number(document.getElementById('inputPresetMaxMoisture')?.value ?? 80);
     const applyNow = Boolean(document.getElementById('inputPresetApplyNow')?.checked);
 
     if (name.length < 2 || name.length > 60) {
@@ -2071,6 +2215,10 @@ async function submitCustomPresetForm(event) {
     }
     if (!Number.isFinite(minTemp) || !Number.isFinite(maxTemp) || minTemp < 5 || maxTemp > 50 || minTemp >= maxTemp) {
         showPresetModalError('Rentang Suhu Air tidak valid (5–50°C dan Maksimum harus lebih besar dari Minimum).');
+        return;
+    }
+    if (!Number.isFinite(minMoisture) || !Number.isFinite(maxMoisture) || minMoisture < 0 || maxMoisture > 100 || minMoisture >= maxMoisture) {
+        showPresetModalError('Rentang Kelembaban Tanah tidak valid (0–100% dan Maksimum harus lebih besar dari Minimum).');
         return;
     }
 
@@ -2098,6 +2246,8 @@ async function submitCustomPresetForm(event) {
         max_tds: maxTds,
         min_temp: Number(minTemp.toFixed(2)),
         max_temp: Number(maxTemp.toFixed(2)),
+        min_moisture: Number(minMoisture.toFixed(1)),
+        max_moisture: Number(maxMoisture.toFixed(1)),
         apply_now: applyNow
     };
 
@@ -2341,6 +2491,13 @@ function resetPlantingToday() {
     persistPlantingUpdate({ reset_today: true });
 }
 
+function handleManualPumpSwitch(isChecked) {
+    persistControlsPatch({
+        pump_on: Boolean(isChecked),
+        pump_auto: false
+    });
+}
+
 function toggleAutoModeButton(event, fieldKey) {
     if (event) {
         event.stopPropagation();
@@ -2513,21 +2670,33 @@ async function simulateSensorReading(scenario) {
     const midPh = (latestActiveThreshold.min_ph + latestActiveThreshold.max_ph) / 2;
     const midTds = Math.round((latestActiveThreshold.min_tds + latestActiveThreshold.max_tds) / 2);
     const midTemp = (latestActiveThreshold.min_temp + latestActiveThreshold.max_temp) / 2;
+    const midMoisture = ((latestActiveThreshold.min_moisture ?? 60) + (latestActiveThreshold.max_moisture ?? 80)) / 2;
 
     let sample = {
         device_id: cfg.deviceId || 'SG-LITE-001',
         ph_value: Number((midPh + (Math.random() - 0.5) * 0.16).toFixed(2)),
         tds_value: Math.max(100, Math.round(midTds + (Math.random() - 0.5) * 30)),
         temperature: Number((midTemp + (Math.random() - 0.5) * 0.8).toFixed(2)),
+        soil_moisture: Math.max(0, Math.min(100, Math.round(midMoisture + (Math.random() - 0.5) * 4))),
         water_level: 'Safe'
     };
 
-    if (scenario === 'acid') {
+    if (scenario === 'dry_soil') {
+        sample = {
+            device_id: cfg.deviceId || 'SG-LITE-001',
+            ph_value: Number(midPh.toFixed(2)),
+            tds_value: midTds,
+            temperature: Number(midTemp.toFixed(1)),
+            soil_moisture: Math.max(15, Math.round((latestActiveThreshold.min_moisture ?? 60) - 22)),
+            water_level: 'Safe'
+        };
+    } else if (scenario === 'acid') {
         sample = {
             device_id: cfg.deviceId || 'SG-LITE-001',
             ph_value: 4.82,
             tds_value: 430,
             temperature: 26.4,
+            soil_moisture: 66,
             water_level: 'Low'
         };
     } else if (scenario === 'empty') {
@@ -2536,6 +2705,7 @@ async function simulateSensorReading(scenario) {
             ph_value: 6.05,
             tds_value: 650,
             temperature: 25.8,
+            soil_moisture: 52,
             water_level: 'Empty'
         };
     }

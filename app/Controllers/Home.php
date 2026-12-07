@@ -122,13 +122,14 @@ class Home extends BaseController
                                 continue;
                             }
                             $chart_logs[] = (object) [
-                                'log_id'      => isset($rawLog['log_id']) ? (int) $rawLog['log_id'] : 0,
-                                'device_id'   => (string) ($rawLog['device_id'] ?? $deviceId),
-                                'ph_value'    => isset($rawLog['ph_value']) ? round((float) $rawLog['ph_value'], 2) : 0.0,
-                                'tds_value'   => isset($rawLog['tds_value']) ? (int) $rawLog['tds_value'] : 0,
-                                'temperature' => isset($rawLog['temperature']) ? round((float) $rawLog['temperature'], 2) : 0.0,
-                                'water_level' => trim((string) ($rawLog['water_level'] ?? 'Safe')),
-                                'created_at'  => SupabaseClient::formatLocalTimestamp(isset($rawLog['created_at']) ? (string) $rawLog['created_at'] : null),
+                                'log_id'        => isset($rawLog['log_id']) ? (int) $rawLog['log_id'] : 0,
+                                'device_id'     => (string) ($rawLog['device_id'] ?? $deviceId),
+                                'ph_value'      => isset($rawLog['ph_value']) ? round((float) $rawLog['ph_value'], 2) : 0.0,
+                                'tds_value'     => isset($rawLog['tds_value']) ? (int) $rawLog['tds_value'] : 0,
+                                'temperature'   => isset($rawLog['temperature']) ? round((float) $rawLog['temperature'], 2) : 0.0,
+                                'soil_moisture' => isset($rawLog['soil_moisture']) ? round((float) $rawLog['soil_moisture'], 1) : 68.0,
+                                'water_level'   => trim((string) ($rawLog['water_level'] ?? 'Safe')),
+                                'created_at'    => SupabaseClient::formatLocalTimestamp(isset($rawLog['created_at']) ? (string) $rawLog['created_at'] : null),
                             ];
                         }
                     }
@@ -146,6 +147,7 @@ class Home extends BaseController
                                 'max_ph'       => isset($rawDay['max_ph']) ? round((float) $rawDay['max_ph'], 2) : 0.0,
                                 'avg_tds'      => isset($rawDay['avg_tds']) ? (int) $rawDay['avg_tds'] : 0,
                                 'avg_temp'     => isset($rawDay['avg_temp']) ? round((float) $rawDay['avg_temp'], 2) : 0.0,
+                                'avg_moisture' => isset($rawDay['avg_moisture']) ? round((float) $rawDay['avg_moisture'], 1) : 68.0,
                                 'water_level'  => trim((string) ($rawDay['water_level'] ?? 'Safe')),
                                 'sample_count' => isset($rawDay['sample_count']) ? (int) $rawDay['sample_count'] : 1,
                             ];
@@ -165,6 +167,8 @@ class Home extends BaseController
         $max_tds              = $thresholdRow ? (int) $thresholdRow->max_tds : 800;
         $min_temp             = $thresholdRow ? (float) $thresholdRow->min_temp : 18.00;
         $max_temp             = $thresholdRow ? (float) $thresholdRow->max_temp : 28.00;
+        $min_moisture         = ($thresholdRow && isset($thresholdRow->min_moisture)) ? (float) $thresholdRow->min_moisture : 60.0;
+        $max_moisture         = ($thresholdRow && isset($thresholdRow->max_moisture)) ? (float) $thresholdRow->max_moisture : 80.0;
         $threshold_updated_at = $thresholdRow->updated_at ?? null;
         $planted_at           = ($thresholdRow && isset($thresholdRow->planted_at)) ? (string) $thresholdRow->planted_at : null;
         $growth_stage_auto    = ($thresholdRow && isset($thresholdRow->growth_stage_auto))
@@ -197,6 +201,8 @@ class Home extends BaseController
                         'max_tds'           => $stageMaxTds,
                         'min_temp'          => $min_temp,
                         'max_temp'          => $max_temp,
+                        'min_moisture'      => $min_moisture,
+                        'max_moisture'      => $max_moisture,
                         'planted_at'        => $growth['planted_at'],
                         'growth_stage_auto' => true,
                     ]);
@@ -239,13 +245,14 @@ class Home extends BaseController
         $data_terbaru = ! empty($chart_logs) ? $chart_logs[count($chart_logs) - 1] : null;
         $recent_logs  = array_slice($chart_logs, -10);
 
-        $has_data    = ($data_terbaru !== null);
-        $log_id      = $has_data ? (int) $data_terbaru->log_id : 0;
-        $ph_value    = $has_data ? (float) $data_terbaru->ph_value : 0.0;
-        $tds_value   = $has_data ? (int) $data_terbaru->tds_value : 0;
-        $temperature = $has_data ? (float) $data_terbaru->temperature : 0.0;
-        $water_level = $has_data ? trim((string) $data_terbaru->water_level) : '-';
-        $created_at  = $has_data ? (string) $data_terbaru->created_at : null;
+        $has_data      = ($data_terbaru !== null);
+        $log_id        = $has_data ? (int) $data_terbaru->log_id : 0;
+        $ph_value      = $has_data ? (float) $data_terbaru->ph_value : 0.0;
+        $tds_value     = $has_data ? (int) $data_terbaru->tds_value : 0;
+        $temperature   = $has_data ? (float) $data_terbaru->temperature : 0.0;
+        $soil_moisture = $has_data ? (float) ($data_terbaru->soil_moisture ?? 68.0) : 0.0;
+        $water_level   = $has_data ? trim((string) $data_terbaru->water_level) : '-';
+        $created_at    = $has_data ? (string) $data_terbaru->created_at : null;
 
         $alerts = [];
 
@@ -311,6 +318,28 @@ class Home extends BaseController
             $temp_icon   = 'bi-shield-check';
         }
 
+        // Evaluasi status Kelembaban Tanah (0–100%)
+        if (! $has_data) {
+            $moisture_status = 'Menunggu Data';
+            $moisture_tone   = 'secondary';
+            $moisture_icon   = 'bi-hourglass-split';
+        } elseif ($soil_moisture < $min_moisture) {
+            $isVeryDry       = ($soil_moisture < max(20.0, $min_moisture - 18.0));
+            $moisture_status = $isVeryDry ? 'Sangat Kering!' : 'Tanah Kering';
+            $moisture_tone   = $isVeryDry ? 'danger' : 'warning';
+            $moisture_icon   = 'bi-exclamation-triangle-fill';
+            $alerts[]        = 'Kelembaban tanah kurang (' . number_format($soil_moisture, 0) . '%)';
+        } elseif ($soil_moisture > $max_moisture) {
+            $moisture_status = 'Terlalu Basah';
+            $moisture_tone   = 'warning';
+            $moisture_icon   = 'bi-moisture';
+            $alerts[]        = 'Media tanah terlalu basah (' . number_format($soil_moisture, 0) . '%)';
+        } else {
+            $moisture_status = 'Lembab Ideal';
+            $moisture_tone   = 'success';
+            $moisture_icon   = 'bi-check-circle-fill';
+        }
+
         // Evaluasi status Water Level ('Safe', 'Low', 'Empty')
         $wl_lower = strtolower($water_level);
         if (! $has_data || $water_level === '' || $water_level === '-') {
@@ -360,12 +389,15 @@ class Home extends BaseController
                 'max_tds'           => $max_tds,
                 'min_temp'          => number_format($min_temp, 1, '.', ''),
                 'max_temp'          => number_format($max_temp, 1, '.', ''),
+                'min_moisture'      => (int) round($min_moisture),
+                'max_moisture'      => (int) round($max_moisture),
                 'planted_at'        => $growth['planted_at'],
                 'growth_stage_auto' => $growth_stage_auto,
                 'updated_at'        => $threshold_updated_at,
             ],
             'controls'          => [
                 'pump_on'                  => (bool) $controlsObj->pump_on,
+                'pump_auto'                => (bool) ($controlsObj->pump_auto ?? true),
                 'grow_light_on'            => (bool) $controlsObj->grow_light_on,
                 'grow_light_auto'          => (bool) $controlsObj->grow_light_auto,
                 'light_on_hour'            => (int) $controlsObj->light_on_hour,
@@ -391,10 +423,15 @@ class Home extends BaseController
             'tds_icon'          => $tds_icon,
             'temperature'       => $temperature,
             'temp_formatted'    => $has_data ? number_format($temperature, 2, '.', '') : '0.00',
-            'temp_status'       => $temp_status,
-            'temp_tone'         => $temp_tone,
-            'temp_icon'         => $temp_icon,
-            'water_level'       => $water_level,
+            'temp_status'        => $temp_status,
+            'temp_tone'          => $temp_tone,
+            'temp_icon'          => $temp_icon,
+            'soil_moisture'      => $soil_moisture,
+            'moisture_formatted' => $has_data ? number_format($soil_moisture, 0, '.', '') : '0',
+            'moisture_status'    => $moisture_status,
+            'moisture_tone'      => $moisture_tone,
+            'moisture_icon'      => $moisture_icon,
+            'water_level'        => $water_level,
             'water_status'      => $water_status,
             'water_tone'        => $water_tone,
             'water_icon'        => $water_icon,
@@ -438,10 +475,11 @@ class Home extends BaseController
         $defaultDevice = (string) env('SMARTGROW_DEVICE_ID', 'SG-LITE-001');
         $deviceId      = trim((string) ($payload['device_id'] ?? $defaultDevice));
 
-        $ph   = isset($payload['ph_value']) ? (float) $payload['ph_value'] : null;
-        $tds  = isset($payload['tds_value']) ? (int) $payload['tds_value'] : null;
-        $temp = isset($payload['temperature']) ? (float) $payload['temperature'] : null;
-        $wl   = trim((string) ($payload['water_level'] ?? 'Safe'));
+        $ph       = isset($payload['ph_value']) ? (float) $payload['ph_value'] : null;
+        $tds      = isset($payload['tds_value']) ? (int) $payload['tds_value'] : null;
+        $temp     = isset($payload['temperature']) ? (float) $payload['temperature'] : null;
+        $moisture = isset($payload['soil_moisture']) ? (float) $payload['soil_moisture'] : 68.0;
+        $wl       = trim((string) ($payload['water_level'] ?? 'Safe'));
 
         if ($ph === null || $tds === null || $temp === null) {
             return $this->response->setStatusCode(400)->setJSON([
@@ -450,7 +488,7 @@ class Home extends BaseController
             ]);
         }
 
-        if ($ph < 0 || $ph > 14 || $tds < 0 || $tds > 5000 || $temp < -10 || $temp > 60) {
+        if ($ph < 0 || $ph > 14 || $tds < 0 || $tds > 5000 || $temp < -10 || $temp > 60 || $moisture < 0 || $moisture > 100) {
             return $this->response->setStatusCode(422)->setJSON([
                 'success' => false,
                 'message' => 'Nilai sensor berada di luar rentang fisik yang diizinkan.',
@@ -462,18 +500,29 @@ class Home extends BaseController
 
         try {
             $inserted = $sensorModel->insertTelemetry([
-                'device_id'   => $deviceId,
-                'ph_value'    => $ph,
-                'tds_value'   => $tds,
-                'temperature' => $temp,
-                'water_level' => $wl,
+                'device_id'     => $deviceId,
+                'ph_value'      => $ph,
+                'tds_value'     => $tds,
+                'temperature'   => $temp,
+                'soil_moisture' => $moisture,
+                'water_level'   => $wl,
             ], is_string($headerToken) ? $headerToken : null);
 
-            if (strtolower($wl) === 'empty' && SupabaseClient::canUseDirectDatabase()) {
+            if (SupabaseClient::canUseDirectDatabase()) {
                 $controlModel = new ControlModel();
                 $curCtrl      = $controlModel->getByDevice($deviceId);
-                if ($curCtrl->auto_cutoff_pump && $curCtrl->pump_on) {
-                    $controlModel->updateControls($deviceId, ['pump_on' => false], is_string($headerToken) ? $headerToken : null);
+                if (strtolower($wl) === 'empty' && $curCtrl->auto_cutoff_pump && $curCtrl->pump_on) {
+                    $controlModel->updateControls($deviceId, ['pump_on' => false, 'pump_auto' => $curCtrl->pump_auto], is_string($headerToken) ? $headerToken : null);
+                } elseif (strtolower($wl) !== 'empty' && ! empty($curCtrl->pump_auto)) {
+                    $thModel = new ThresholdModel();
+                    $thRow   = $thModel->getByDevice($deviceId);
+                    $minM    = $thRow ? (float) $thRow->min_moisture : 60.0;
+                    $maxM    = $thRow ? (float) $thRow->max_moisture : 80.0;
+                    if ($moisture < $minM && ! $curCtrl->pump_on) {
+                        $controlModel->updateControls($deviceId, ['pump_on' => true, 'pump_auto' => true], is_string($headerToken) ? $headerToken : null);
+                    } elseif ($moisture >= $maxM && $curCtrl->pump_on) {
+                        $controlModel->updateControls($deviceId, ['pump_on' => false, 'pump_auto' => true], is_string($headerToken) ? $headerToken : null);
+                    }
                 }
             }
         } catch (\Throwable $e) {
@@ -723,6 +772,7 @@ class Home extends BaseController
 
         $allowedKeys = [
             'pump_on',
+            'pump_auto',
             'grow_light_on',
             'grow_light_auto',
             'light_on_hour',

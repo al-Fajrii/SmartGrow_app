@@ -17,6 +17,8 @@
             'max_ph'       => 6.5,
             'min_tds'      => 500,
             'max_tds'      => 800,
+            'min_moisture' => 60,
+            'max_moisture' => 80,
             'harvest_days' => 32,
             'stages'       => [
                 ['key' => 'bibit', 'day_start' => 1, 'day_end' => 10, 'label' => 'Fase Bibit', 'min_tds' => 350, 'max_tds' => 500],
@@ -33,6 +35,8 @@
             'max_ph'       => 6.8,
             'min_tds'      => 1000,
             'max_tds'      => 1400,
+            'min_moisture' => 60,
+            'max_moisture' => 78,
             'harvest_days' => 28,
             'stages'       => [
                 ['key' => 'bibit', 'day_start' => 1, 'day_end' => 8, 'label' => 'Fase Bibit', 'min_tds' => 500, 'max_tds' => 750],
@@ -49,6 +53,8 @@
             'max_ph'       => 6.2,
             'min_tds'      => 1200,
             'max_tds'      => 1500,
+            'min_moisture' => 55,
+            'max_moisture' => 75,
             'harvest_days' => 65,
             'stages'       => [
                 ['key' => 'bibit', 'day_start' => 1, 'day_end' => 18, 'label' => 'Fase Bibit', 'min_tds' => 600, 'max_tds' => 900],
@@ -58,12 +64,14 @@
         ],
     ];
     $th = $threshold ?? [
-        'min_ph'   => '5.50',
-        'max_ph'   => '6.50',
-        'min_tds'  => 350,
-        'max_tds'  => 500,
-        'min_temp' => '18.0',
-        'max_temp' => '28.0',
+        'min_ph'       => '5.50',
+        'max_ph'       => '6.50',
+        'min_tds'      => 350,
+        'max_tds'      => 500,
+        'min_temp'     => '18.0',
+        'max_temp'     => '28.0',
+        'min_moisture' => 60,
+        'max_moisture' => 80,
     ];
     $gr = $growth ?? [
         'planted_at'       => date('Y-m-d'),
@@ -84,6 +92,7 @@
     ];
     $ctrl = $controls ?? [
         'pump_on'             => true,
+        'pump_auto'           => true,
         'grow_light_on'       => false,
         'grow_light_auto'     => true,
         'light_on_hour'       => 6,
@@ -92,6 +101,7 @@
         'ph_adjuster_auto'    => true,
     ];
     $pumpOn       = ! empty($ctrl['pump_on']);
+    $pumpAuto     = ! array_key_exists('pump_auto', $ctrl) || ! empty($ctrl['pump_auto']);
     $growLightOn  = ! empty($ctrl['grow_light_on']);
     $lightAuto    = ! array_key_exists('grow_light_auto', $ctrl) || ! empty($ctrl['grow_light_auto']);
     $lightOnHour  = isset($ctrl['light_on_hour']) ? (int) $ctrl['light_on_hour'] : 6;
@@ -152,26 +162,36 @@
             </div>
 
             <div class="list-group control-list-group mb-4">
-                <!-- 1. POMPA AIR -->
-                <label class="list-group-item control-row-tap" for="togglePompaAir">
+                <!-- 1. POMPA AIR & PENYIRAMAN OTOMATIS (BERDASARKAN KELEMBABAN TANAH) -->
+                <div class="list-group-item">
                     <div class="control-item-body">
-                        <span class="control-item-icon <?= $pumpOn ? 'is-active' : '' ?>" id="iconPompaAir">
+                        <span class="control-item-icon <?= ($pumpOn || $pumpAuto) ? 'is-active' : '' ?>" id="iconPompaAir">
                             <i class="bi bi-water"></i>
                         </span>
                         <div class="min-w-0">
-                            <div class="control-item-title">Pompa Sirkulasi Air</div>
+                            <div class="control-item-title">Pompa Penyiraman &amp; Air</div>
                             <small class="<?= $pumpOn ? 'text-success' : 'text-muted' ?> fw-semibold d-block text-truncate"
                                 id="statusPompaAir" style="font-size: 0.72rem;">
-                                <?= $pumpOn ? 'Menyala' : 'Mati' ?>
+                                <?= $pumpAuto
+                                    ? ($pumpOn ? 'Menyiram Otomatis (Tanah < ' . esc($th['min_moisture'] ?? 60) . '%)' : 'Siaga Otomatis (Aktif < ' . esc($th['min_moisture'] ?? 60) . '%)')
+                                    : ($pumpOn ? 'Manual: Menyala' : 'Manual: Mati') ?>
                             </small>
                         </div>
                     </div>
-                    <div class="control-item-action form-check form-switch m-0">
-                        <input class="form-check-input touch-switch" type="checkbox" role="switch" id="togglePompaAir"
-                            <?= $pumpOn ? 'checked' : '' ?>
-                            onchange="toggleActuatorControl('pump_on', this.checked)">
+                    <div class="control-item-action gap-2">
+                        <button type="button" class="btn-auto-mode btn-auto-compact <?= $pumpAuto ? 'active' : '' ?>"
+                            id="btnAutoPump"
+                            title="Aktifkan/nonaktifkan penyiraman otomatis saat tanah kering"
+                            onclick="toggleAutoModeButton(event, 'pump_auto')">
+                            <i class="bi bi-magic me-1"></i><span><?= $pumpAuto ? 'AUTO' : 'MANUAL' ?></span>
+                        </button>
+                        <div class="form-check form-switch m-0" title="Sakelar nyala/mati pompa manual">
+                            <input class="form-check-input touch-switch" type="checkbox" role="switch" id="togglePompaAir"
+                                <?= $pumpOn ? 'checked' : '' ?>
+                                onchange="handleManualPumpSwitch(this.checked)">
+                        </div>
                     </div>
-                </label>
+                </div>
 
                 <!-- 2. TAKARAN NUTRISI -->
                 <div class="list-group-item control-row-tap" onclick="handleAutomationRowTap(event, 'nutrient_doser_auto')">
@@ -353,6 +373,8 @@
                     $pStages   = (! empty($pItem['stages']) && is_array($pItem['stages'])) ? array_values($pItem['stages']) : [];
                     $pTdsStart = ! empty($pStages) ? (int) $pStages[0]['min_tds'] : (int) ($pItem['min_tds'] ?? 500);
                     $pTdsPeak  = (int) ($pItem['max_tds'] ?? 800);
+                    $pMoistMin = (int) round((float) ($pItem['min_moisture'] ?? 60));
+                    $pMoistMax = (int) round((float) ($pItem['max_moisture'] ?? 80));
                     $pHarvest  = (int) ($pItem['harvest_days'] ?? 32);
                 ?>
                 <button type="button"
@@ -371,7 +393,8 @@
                         <span class="preset-choice-meta">
                             Panen ±<?= esc($pHarvest) ?> hari &bull;
                             pH <?= esc($pPhMin) ?>–<?= esc($pPhMax) ?> &bull;
-                            <?= esc($pTdsStart) ?>–<?= esc($pTdsPeak) ?> ppm
+                            <?= esc($pTdsStart) ?>–<?= esc($pTdsPeak) ?> ppm &bull;
+                            Tanah <?= esc($pMoistMin) ?>–<?= esc($pMoistMax) ?>%
                         </span>
                     </span>
                     <span class="preset-choice-status <?= $isAct ? 'is-active' : '' ?>">
@@ -428,6 +451,8 @@
                         $pStages   = (! empty($pItem['stages']) && is_array($pItem['stages'])) ? array_values($pItem['stages']) : [];
                         $pTdsStart = ! empty($pStages) ? (int) $pStages[0]['min_tds'] : (int) ($pItem['min_tds'] ?? 500);
                         $pTdsPeak  = (int) ($pItem['max_tds'] ?? 800);
+                        $pMoistMin = (int) round((float) ($pItem['min_moisture'] ?? 60));
+                        $pMoistMax = (int) round((float) ($pItem['max_moisture'] ?? 80));
                         $pHarvest  = (int) ($pItem['harvest_days'] ?? 30);
                     ?>
                     <div class="preset-choice-card is-custom-card <?= $isAct ? 'active' : '' ?>"
@@ -447,7 +472,8 @@
                             <span class="preset-choice-meta">
                                 Panen ±<?= esc($pHarvest) ?> hari &bull;
                                 pH <?= esc($pPhMin) ?>–<?= esc($pPhMax) ?> &bull;
-                                <?= esc($pTdsStart) ?>–<?= esc($pTdsPeak) ?> ppm
+                                <?= esc($pTdsStart) ?>–<?= esc($pTdsPeak) ?> ppm &bull;
+                                Tanah <?= esc($pMoistMin) ?>–<?= esc($pMoistMax) ?>%
                             </span>
                         </span>
                         <span class="preset-card-right">
@@ -495,7 +521,7 @@
                     <?= esc($curPreset['desc']) ?>
                 </p>
 
-                <div class="threshold-db-grid">
+                <div class="threshold-db-grid threshold-db-grid-4">
                     <div class="threshold-db-cell">
                         <small>Target pH</small>
                         <strong id="dbCellPh"><?= esc($th['min_ph']) ?>–<?= esc($th['max_ph']) ?></strong>
@@ -507,6 +533,10 @@
                     <div class="threshold-db-cell">
                         <small>Suhu Air</small>
                         <strong id="dbCellTemp"><?= esc($th['min_temp']) ?>–<?= esc($th['max_temp']) ?>°C</strong>
+                    </div>
+                    <div class="threshold-db-cell">
+                        <small>Kelembaban Tanah</small>
+                        <strong id="dbCellMoisture"><?= esc($th['min_moisture'] ?? 60) ?>–<?= esc($th['max_moisture'] ?? 80) ?>%</strong>
                     </div>
                 </div>
             </div>
@@ -608,6 +638,16 @@
                             <label for="inputPresetMaxTemp" class="preset-form-label">Suhu Maks (°C)</label>
                             <input type="number" id="inputPresetMaxTemp" class="form-control custom-th-input"
                                 step="0.5" min="5" max="50" inputmode="decimal" value="28.0" required>
+                        </div>
+                        <div>
+                            <label for="inputPresetMinMoisture" class="preset-form-label">Kelembaban Tanah Min (%)</label>
+                            <input type="number" id="inputPresetMinMoisture" class="form-control custom-th-input"
+                                step="1" min="0" max="100" inputmode="numeric" value="60" required>
+                        </div>
+                        <div>
+                            <label for="inputPresetMaxMoisture" class="preset-form-label">Kelembaban Tanah Maks (%)</label>
+                            <input type="number" id="inputPresetMaxMoisture" class="form-control custom-th-input"
+                                step="1" min="0" max="100" inputmode="numeric" value="80" required>
                         </div>
                     </div>
 

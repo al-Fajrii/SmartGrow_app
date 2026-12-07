@@ -9,7 +9,7 @@
                 <div class="d-flex align-items-start justify-content-between gap-2 mb-2">
                     <div class="min-w-0">
                         <h2 class="h6 fw-extrabold mb-0" style="font-size: 0.85rem; font-weight: 800; letter-spacing: 0.02em;">
-                            GRAFIK PERKEMBANGAN AIR
+                            GRAFIK PERKEMBANGAN AIR &amp; TANAH
                         </h2>
                         <small class="text-muted d-block" style="font-size: 0.7rem; line-height: 1.35;" id="chartRangeInfoLabel">
                             Riwayat 24 jam terakhir (diringkas otomatis ke bulanan)
@@ -33,7 +33,7 @@
                         </button>
                     </div>
 
-                    <div class="chart-mode-seg" role="group" aria-label="Parameter Grafik">
+                    <div class="chart-mode-seg chart-mode-seg-3" role="group" aria-label="Parameter Grafik">
                         <button type="button" class="chart-seg-btn active" id="btnChartModeEnv"
                             onclick="setChartMetricMode('env')">
                             pH &amp; Suhu
@@ -41,6 +41,10 @@
                         <button type="button" class="chart-seg-btn" id="btnChartModeTds"
                             onclick="setChartMetricMode('tds')">
                             Nutrisi
+                        </button>
+                        <button type="button" class="chart-seg-btn" id="btnChartModeMoisture"
+                            onclick="setChartMetricMode('moisture')">
+                            Tanah (%)
                         </button>
                     </div>
                 </div>
@@ -66,6 +70,7 @@
                                     <th>pH</th>
                                     <th>Nutrisi</th>
                                     <th>Suhu</th>
+                                    <th>Tanah</th>
                                     <th class="pe-2">Tangki</th>
                                 </tr>
                             </thead>
@@ -75,6 +80,7 @@
                                 <?php
                                     $wl = strtolower(trim((string) $row->water_level));
                                     $wlText = $wl === 'safe' ? 'Aman' : ($wl === 'low' ? 'Menipis' : ($wl === 'empty' ? 'Habis' : $row->water_level));
+                                    $moistVal = isset($row->soil_moisture) ? (int) round((float) $row->soil_moisture) : 68;
                                 ?>
                                 <tr>
                                     <td class="ps-2 text-muted fw-semibold">
@@ -83,6 +89,7 @@
                                     <td class="fw-bold"><?= esc(number_format((float) $row->ph_value, 2)) ?></td>
                                     <td><?= esc($row->tds_value) ?> <small class="text-muted">ppm</small></td>
                                     <td><?= esc(number_format((float) $row->temperature, 1)) ?>°C</td>
+                                    <td><?= esc($moistVal) ?>%</td>
                                     <td class="pe-2">
                                         <span
                                             class="badge rounded-pill <?= $wl === 'safe' ? 'bg-success-subtle text-success' : ($wl === 'low' ? 'bg-warning-subtle text-warning-emphasis' : 'bg-danger-subtle text-danger') ?>">
@@ -93,7 +100,7 @@
                                 <?php endforeach; ?>
                                 <?php else: ?>
                                 <tr>
-                                    <td colspan="5" class="text-center text-muted py-3">Belum ada catatan air</td>
+                                    <td colspan="6" class="text-center text-muted py-3">Belum ada catatan sensor</td>
                                 </tr>
                                 <?php endif; ?>
                             </tbody>

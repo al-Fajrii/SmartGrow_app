@@ -21,14 +21,14 @@ flowchart LR
 
 ## Fitur Utama
 
-1. **Pemantauan Real-Time 4 Parameter Air**  
-   Memantau keasaman **pH Air**, kepekatan nutrisi **TDS (ppm)**, **Suhu Air (°C)**, dan **Level Air Tandon** (`Safe`, `Low`, `Empty`) secara langsung.
-2. **Grafik & Riwayat Dual-Rentang**  
-   Visualisasi grafik interaktif untuk tren **24 Jam Terakhir** serta rekapitulasi rata-rata harian **1 Bulan (30 Hari)**.
+1. **Pemantauan Real-Time 5 Parameter Air & Tanah**  
+   Memantau keasaman **pH Air**, kepekatan nutrisi **TDS (ppm)**, **Suhu Air (°C)**, **Kelembaban Tanah (%)**, dan **Level Air Tandon** (`Safe`, `Low`, `Empty`) secara langsung.
+2. **Grafik & Riwayat Dual-Rentang (24 Jam & 1 Bulan)**  
+   Visualisasi grafik interaktif 3 mode (*pH & Suhu*, *Nutrisi*, *Kelembaban Tanah %*) untuk tren **24 Jam Terakhir** serta rekapitulasi rata-rata harian **1 Bulan (30 Hari)**.
 3. **Katalog Preset Riset Mendalam & CRUD Preset Kustom + Fase HST**  
-   Memisahkan rekomendasi preset teruji riset (**Selada**, **Pakcoy**, **Stroberi**) yang terkunci standar ilmiah dari **Preset Kustom Pengguna** (Tambah, Pilih, Edit, Hapus), lengkap dengan kalender *Hari Setelah Tanam (HST)*, hitung mundur panen, dan kurva TDS 3 fase otomatis (*Bibit → Remaja → Dewasa*).
-4. **Kontrol Aktuator & Otomasi Perawatan**
-   - Sakelar **Pompa Sirkulasi Air** dengan proteksi **Auto-Cutoff** saat air tandon habis (`Empty`).
+   Memisahkan rekomendasi preset teruji riset (**Selada**, **Pakcoy**, **Stroberi**) yang terkunci standar ilmiah dari **Preset Kustom Pengguna** (Tambah, Pilih, Edit, Hapus), lengkap dengan target kelembaban tanah, kalender *Hari Setelah Tanam (HST)*, hitung mundur panen, dan kurva TDS 3 fase otomatis (*Bibit → Remaja → Dewasa*).
+4. **Kontrol Aktuator, Penyiraman Otomatis & Perawatan**
+   - **Pompa Penyiraman & Air** dengan mode **AUTO** (menyiram otomatis saat kelembaban tanah turun di bawah batas minimum dengan histeresis aman), sakelar **MANUAL**, serta proteksi **Auto-Cutoff** saat air tandon habis (`Empty`).
    - **Jadwal Fotoperiode Lampu Tanam** otomatis sesuai jam WIB maupun kendali manual.
    - Mode otomatis **Pompa Dosing Nutrisi AB Mix** dan **Pompa Penstabil pH**.
    - **Pengingat Kuras Air Tandon** berkala (10/14/21/30 hari) untuk mencegah *nutrient lockout*.
@@ -124,12 +124,13 @@ Template kode mikrokontroler tersedia pada [`firmware/esp32_smartgrow/esp32_smar
 
 | Komponen Perangkat Keras | Pin ESP32 | Catatan Rangkaian Fisik |
 |--------------------------|-----------|-------------------------|
+| Sensor Kelembaban Tanah Kapasitif (v1.2 / v2.0) | `GPIO 32` | Wajib jalur **ADC1** (aman Wi-Fi & tahan korosi) |
 | Sensor pH Analog (PH-4502C / Gravity pH) | `GPIO 34` | Wajib jalur **ADC1** (aman saat Wi-Fi aktif) |
 | Sensor Nutrisi Analog (Gravity TDS v1.0) | `GPIO 35` | Wajib jalur **ADC1** + kompensasi suhu otomatis |
 | Sensor Suhu Air Waterproof (DS18B20) | `GPIO 4` | Pasang resistor *pull-up* `4.7 kΩ` antara DATA & `3.3V` |
 | Float Switch Atas (*Water Low*) | `GPIO 18` | Hubungkan ke `GND` (menggunakan `INPUT_PULLUP` internal) |
 | Float Switch Dasar (*Water Empty*) | `GPIO 19` | Hubungkan ke `GND` (memicu *auto-cutoff* pompa saat habis) |
-| Relay Ch 1 — Pompa Sirkulasi Air | `GPIO 26` | Output digital (`RELAY_ACTIVE_LOW = true` default) |
+| Relay Ch 1 — Pompa Penyiraman & Sirkulasi Air | `GPIO 26` | Mode AUTO (histeresis kelembaban tanah) & sakelar MANUAL |
 | Relay Ch 2 — Lampu Tanam (*Grow Light*) | `GPIO 27` | Mendukung jadwal jam WIB (NTP) & sakelar manual APK |
 | Relay Ch 3 — Pompa Peristaltik Nutrisi AB Mix | `GPIO 14` | Menyuntik bertahap otomatis bila `TDS < min_tds` |
 | Relay Ch 4 — Pompa Peristaltik Penstabil pH | `GPIO 13` | Menyuntik bertahap otomatis bila pH di luar rentang ideal |

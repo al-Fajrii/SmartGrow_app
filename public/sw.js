@@ -6,7 +6,7 @@
 // - Menggunakan path relatif agar berjalan baik di root domain maupun subfolder.
 // =============================================================================
 
-const SW_VERSION = 'v17';
+const SW_VERSION = 'v19';
 const CACHE_NAME = `smartgrow-cache-${SW_VERSION}`;
 const DEV_MODE   = self.location.hostname === 'localhost'
                 || self.location.hostname === '127.0.0.1'
