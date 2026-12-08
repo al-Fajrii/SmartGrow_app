@@ -120,7 +120,7 @@
 
             <div class="card chart-card border-0 mb-3">
                 <ul class="list-unstyled mb-0" style="font-size: 0.76rem; color: var(--tp-muted); line-height: 1.6;">
-                    <li class="mb-2"><i class="bi bi-check2-circle text-success me-1"></i><strong>Bersihkan Sensor Air:</strong> Bilas ujung sensor pH, TDS, dan suhu dengan air bersih setiap kali menguras tandon agar pembacaan tetap akurat.</li>
+                    <li class="mb-2"><i class="bi bi-check2-circle text-success me-1"></i><strong>Bersihkan Sensor Air:</strong> Bilas ujung sensor pH dan TDS dengan air bersih setiap kali menguras tandon agar pembacaan tetap akurat.</li>
                     <li class="mb-2"><i class="bi bi-check2-circle text-success me-1"></i><strong>Sensor Kelembaban Tanah:</strong> Tancapkan probe kapasitif di area perakaran (hindari bagian elektronik atas terkena siraman langsung).</li>
                     <li><i class="bi bi-check2-circle text-success me-1"></i><strong>Cek Air Tangki:</strong> Pastikan air nutrisi selalu terisi cukup untuk penyiraman otomatis.</li>
                 </ul>

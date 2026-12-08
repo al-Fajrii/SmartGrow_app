@@ -70,7 +70,7 @@ class PresetModel extends Model
                 'key'          => 'selada',
                 'tag'          => 'Selada',
                 'name'         => 'Selada Hidroponik',
-                'guide'        => 'Estimasi panen 30–35 hari • Nutrisi bertahap & suhu sejuk',
+                'guide'        => 'Estimasi panen 30–35 hari • Nutrisi bertahap & kelembaban merata',
                 'min_ph'       => 5.50,
                 'max_ph'       => 6.50,
                 'min_tds'      => 500,
@@ -81,7 +81,7 @@ class PresetModel extends Model
                 'max_moisture' => 80.00,
                 'harvest_days' => 32,
                 'is_builtin'   => true,
-                'desc'         => 'Takaran nutrisi, keasaman pH, dan suhu air dijaga otomatis sesuai fase umur Selada.',
+                'desc'         => 'Takaran nutrisi, keasaman pH, dan kelembaban tanah dijaga otomatis sesuai fase umur Selada.',
                 'stages'       => [
                     [
                         'key'        => 'bibit',
@@ -127,7 +127,7 @@ class PresetModel extends Model
                 'max_moisture' => 78.00,
                 'harvest_days' => 28,
                 'is_builtin'   => true,
-                'desc'         => 'Takaran nutrisi, keasaman pH, dan suhu air dijaga otomatis sesuai fase umur Pakcoy.',
+                'desc'         => 'Takaran nutrisi, keasaman pH, dan kelembaban tanah dijaga otomatis sesuai fase umur Pakcoy.',
                 'stages'       => [
                     [
                         'key'        => 'bibit',
@@ -173,7 +173,7 @@ class PresetModel extends Model
                 'max_moisture' => 75.00,
                 'harvest_days' => 65,
                 'is_builtin'   => true,
-                'desc'         => 'Takaran nutrisi, keasaman pH, dan suhu air dijaga otomatis sesuai fase umur Stroberi.',
+                'desc'         => 'Takaran nutrisi, keasaman pH, dan kelembaban tanah dijaga otomatis sesuai fase umur Stroberi.',
                 'stages'       => [
                     [
                         'key'        => 'bibit',
@@ -318,16 +318,13 @@ class PresetModel extends Model
         }
 
         $desc = trim((string) ($arr['desc'] ?? $arr['desc_text'] ?? ''));
-        if ($desc === '') {
-            $desc = sprintf(
-                'Takaran nutrisi, keasaman pH %.2f–%.2f, dan suhu %.1f–%.1f°C dijaga otomatis sesuai fase umur %s.',
-                $minPh,
-                $maxPh,
-                $minTp,
-                $maxTp,
-                $name
-            );
+        if ($desc === '' || stripos($desc, 'suhu') !== false) {
+            $desc = $isBuiltinCheck = (isset($builtins[$key]) || ControlModel::toBoolStatic($arr['is_builtin'] ?? false, false))
+                ? sprintf('Takaran nutrisi, keasaman pH %.1f–%.1f, dan kelembaban tanah %d–%d%% dijaga otomatis sesuai fase umur %s.', $minPh, $maxPh, (int) round($minMoist), (int) round($maxMoist), $name)
+                : sprintf('Racikan kustom %s: pH %.1f–%.1f, nutrisi puncak %d–%d ppm, dan kelembaban tanah %d–%d%%.', $name, $minPh, $maxPh, $minTd, $maxTd, (int) round($minMoist), (int) round($maxMoist));
         }
+
+        $guide = preg_replace('/\s*&\s*suhu sejuk/i', ' & kelembaban merata', $guide) ?? $guide;
 
         $isBuiltin = isset($builtins[$key]) || ControlModel::toBoolStatic($arr['is_builtin'] ?? false, false);
 
@@ -547,6 +544,10 @@ class PresetModel extends Model
         $maxTds      = isset($input['max_tds']) ? (int) $input['max_tds'] : 900;
         $minTemp     = isset($input['min_temp']) ? round((float) $input['min_temp'], 2) : 18.00;
         $maxTemp     = isset($input['max_temp']) ? round((float) $input['max_temp'], 2) : 28.00;
+        if ($minTemp < 5 || $maxTemp > 50 || $minTemp >= $maxTemp) {
+            $minTemp = 18.00;
+            $maxTemp = 28.00;
+        }
         $minMoist    = isset($input['min_moisture']) ? round((float) $input['min_moisture'], 1) : 60.0;
         $maxMoist    = isset($input['max_moisture']) ? round((float) $input['max_moisture'], 1) : 80.0;
         $harvestDays = isset($input['harvest_days']) ? (int) $input['harvest_days'] : 30;
@@ -557,9 +558,6 @@ class PresetModel extends Model
         }
         if ($minTds < 50 || $maxTds > 5000 || $minTds >= $maxTds) {
             throw new \InvalidArgumentException('Rentang Nutrisi TDS tidak valid (50–5000 ppm dan Maks harus lebih besar dari Min).');
-        }
-        if ($minTemp < 5 || $maxTemp > 50 || $minTemp >= $maxTemp) {
-            throw new \InvalidArgumentException('Rentang Suhu Air tidak valid (5–50°C dan Suhu Maks harus lebih besar dari Suhu Min).');
         }
         if ($minMoist < 0 || $maxMoist > 100 || $minMoist >= $maxMoist) {
             throw new \InvalidArgumentException('Rentang Kelembaban Tanah tidak valid (0–100% dan Maks harus lebih besar dari Min).');
@@ -588,14 +586,12 @@ class PresetModel extends Model
             ? mb_substr($guideInput, 0, 140)
             : sprintf('Estimasi panen ±%d hari • Racikan kustom pengguna', $harvestDays);
         $desc = sprintf(
-            'Racikan kustom %s: pH %.1f–%.1f, nutrisi puncak %d–%d ppm, suhu %.1f–%.1f°C, dan kelembaban tanah %d–%d%%.',
+            'Racikan kustom %s: pH %.1f–%.1f, nutrisi puncak %d–%d ppm, dan kelembaban tanah %d–%d%%.',
             $name,
             $minPh,
             $maxPh,
             $minTds,
             $maxTds,
-            $minTemp,
-            $maxTemp,
             (int) round($minMoist),
             (int) round($maxMoist)
         );

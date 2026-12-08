@@ -20,7 +20,7 @@
                     </small>
                 </div>
 
-                <!-- Baris Filter Ganda yang Rapi: Rentang Waktu (24 Jam | 1 Bulan) & Parameter (pH & Suhu | Nutrisi) -->
+                <!-- Baris Filter Ganda yang Rapi: Rentang Waktu (24 Jam | 1 Bulan) & Parameter (pH | Nutrisi | Tanah) -->
                 <div class="chart-toolbar-row mb-2">
                     <div class="chart-mode-seg" role="group" aria-label="Rentang Waktu Grafik">
                         <button type="button" class="chart-seg-btn active" id="btnRange24h"
@@ -36,7 +36,7 @@
                     <div class="chart-mode-seg chart-mode-seg-3" role="group" aria-label="Parameter Grafik">
                         <button type="button" class="chart-seg-btn active" id="btnChartModeEnv"
                             onclick="setChartMetricMode('env')">
-                            pH &amp; Suhu
+                            pH
                         </button>
                         <button type="button" class="chart-seg-btn" id="btnChartModeTds"
                             onclick="setChartMetricMode('tds')">
@@ -69,7 +69,6 @@
                                     <th class="ps-2" id="historyColTimeHeader">Jam</th>
                                     <th>pH</th>
                                     <th>Nutrisi</th>
-                                    <th>Suhu</th>
                                     <th>Tanah</th>
                                     <th class="pe-2">Tangki</th>
                                 </tr>
@@ -88,7 +87,6 @@
                                     </td>
                                     <td class="fw-bold"><?= esc(number_format((float) $row->ph_value, 2)) ?></td>
                                     <td><?= esc($row->tds_value) ?> <small class="text-muted">ppm</small></td>
-                                    <td><?= esc(number_format((float) $row->temperature, 1)) ?>°C</td>
                                     <td><?= esc($moistVal) ?>%</td>
                                     <td class="pe-2">
                                         <span
@@ -100,7 +98,7 @@
                                 <?php endforeach; ?>
                                 <?php else: ?>
                                 <tr>
-                                    <td colspan="6" class="text-center text-muted py-3">Belum ada catatan sensor</td>
+                                    <td colspan="5" class="text-center text-muted py-3">Belum ada catatan sensor</td>
                                 </tr>
                                 <?php endif; ?>
                             </tbody>

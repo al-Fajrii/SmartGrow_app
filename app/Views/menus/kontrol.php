@@ -4,15 +4,15 @@
         'tag'          => 'Selada',
         'name'         => 'Selada Hidroponik',
         'harvest_days' => 32,
-        'guide'        => 'Estimasi panen 30–35 hari • Nutrisi bertahap & suhu sejuk',
-        'desc'         => 'Takaran nutrisi, keasaman pH, dan suhu air dijaga otomatis sesuai fase umur Selada.',
+        'guide'        => 'Estimasi panen 30–35 hari • Nutrisi bertahap & kelembaban merata',
+        'desc'         => 'Takaran nutrisi, keasaman pH, dan kelembaban tanah dijaga otomatis sesuai fase umur Selada.',
     ];
     $presetList = (! empty($presets) && is_array($presets)) ? $presets : [
         'selada' => [
             'key'          => 'selada',
             'tag'          => 'Selada',
             'name'         => 'Selada Hidroponik',
-            'guide'        => 'Estimasi panen 30–35 hari • Nutrisi bertahap & suhu sejuk',
+            'guide'        => 'Estimasi panen 30–35 hari • Nutrisi bertahap & kelembaban merata',
             'min_ph'       => 5.5,
             'max_ph'       => 6.5,
             'min_tds'      => 500,
@@ -68,8 +68,6 @@
         'max_ph'       => '6.50',
         'min_tds'      => 350,
         'max_tds'      => 500,
-        'min_temp'     => '18.0',
-        'max_temp'     => '28.0',
         'min_moisture' => 60,
         'max_moisture' => 80,
     ];
@@ -163,33 +161,27 @@
 
             <div class="list-group control-list-group mb-4">
                 <!-- 1. POMPA AIR & PENYIRAMAN OTOMATIS (BERDASARKAN KELEMBABAN TANAH) -->
-                <div class="list-group-item">
+                <div class="list-group-item control-row-tap" onclick="handleAutomationRowTap(event, 'pump_auto')">
                     <div class="control-item-body">
-                        <span class="control-item-icon <?= ($pumpOn || $pumpAuto) ? 'is-active' : '' ?>" id="iconPompaAir">
+                        <span class="control-item-icon <?= $pumpAuto ? 'is-active' : '' ?>" id="iconPompaAir">
                             <i class="bi bi-water"></i>
                         </span>
                         <div class="min-w-0">
                             <div class="control-item-title">Pompa Penyiraman &amp; Air</div>
-                            <small class="<?= $pumpOn ? 'text-success' : 'text-muted' ?> fw-semibold d-block text-truncate"
+                            <small class="<?= ($pumpAuto && $pumpOn) ? 'text-success' : 'text-muted' ?> fw-semibold d-block text-truncate"
                                 id="statusPompaAir" style="font-size: 0.72rem;">
                                 <?= $pumpAuto
                                     ? ($pumpOn ? 'Menyiram Otomatis (Tanah < ' . esc($th['min_moisture'] ?? 60) . '%)' : 'Siaga Otomatis (Aktif < ' . esc($th['min_moisture'] ?? 60) . '%)')
-                                    : ($pumpOn ? 'Manual: Menyala' : 'Manual: Mati') ?>
+                                    : 'Mode Manual (Otomasi Nonaktif)' ?>
                             </small>
                         </div>
                     </div>
-                    <div class="control-item-action gap-2">
-                        <button type="button" class="btn-auto-mode btn-auto-compact <?= $pumpAuto ? 'active' : '' ?>"
+                    <div class="control-item-action">
+                        <button type="button" class="btn-auto-mode <?= $pumpAuto ? 'active' : '' ?>"
                             id="btnAutoPump"
-                            title="Aktifkan/nonaktifkan penyiraman otomatis saat tanah kering"
                             onclick="toggleAutoModeButton(event, 'pump_auto')">
                             <i class="bi bi-magic me-1"></i><span><?= $pumpAuto ? 'AUTO' : 'MANUAL' ?></span>
                         </button>
-                        <div class="form-check form-switch m-0" title="Sakelar nyala/mati pompa manual">
-                            <input class="form-check-input touch-switch" type="checkbox" role="switch" id="togglePompaAir"
-                                <?= $pumpOn ? 'checked' : '' ?>
-                                onchange="handleManualPumpSwitch(this.checked)">
-                        </div>
                     </div>
                 </div>
 
@@ -359,7 +351,7 @@
                 <span class="section-pill-badge flex-shrink-0"><i class="bi bi-award-fill me-1"></i>Teruji Riset</span>
             </div>
             <p class="preset-section-subnote mb-2">
-                Parameter pH, suhu, dan kurva nutrisi 3 fase telah dikalibrasi melalui riset agronomi hidroponik.
+                Parameter pH, kelembaban tanah, dan kurva nutrisi 3 fase telah dikalibrasi melalui riset agronomi.
             </p>
 
             <div class="preset-catalog-list mb-3" id="researchPresetCardsContainer">
@@ -423,7 +415,7 @@
                 </button>
             </div>
             <p class="preset-section-subnote mb-2">
-                Racik dan kelola sendiri target pH, nutrisi, suhu, serta usia panen untuk jenis tanaman lainnya.
+                Racik dan kelola sendiri target pH, nutrisi, kelembaban tanah, serta usia panen untuk jenis tanaman lainnya.
             </p>
 
             <div class="preset-catalog-list mb-4" id="customPresetCardsContainer">
@@ -521,7 +513,7 @@
                     <?= esc($curPreset['desc']) ?>
                 </p>
 
-                <div class="threshold-db-grid threshold-db-grid-4">
+                <div class="threshold-db-grid">
                     <div class="threshold-db-cell">
                         <small>Target pH</small>
                         <strong id="dbCellPh"><?= esc($th['min_ph']) ?>–<?= esc($th['max_ph']) ?></strong>
@@ -529,10 +521,6 @@
                     <div class="threshold-db-cell">
                         <small>Nutrisi Fase Ini</small>
                         <strong id="dbCellTds"><?= esc($th['min_tds']) ?>–<?= esc($th['max_tds']) ?></strong>
-                    </div>
-                    <div class="threshold-db-cell">
-                        <small>Suhu Air</small>
-                        <strong id="dbCellTemp"><?= esc($th['min_temp']) ?>–<?= esc($th['max_temp']) ?>°C</strong>
                     </div>
                     <div class="threshold-db-cell">
                         <small>Kelembaban Tanah</small>
@@ -601,7 +589,7 @@
                     <div class="mb-3">
                         <label for="inputPresetGuide" class="preset-form-label">Catatan / Panduan Singkat (Opsional)</label>
                         <input type="text" id="inputPresetGuide" class="form-control custom-th-input"
-                            placeholder="Misal: Daun renyah & tahan suhu hangat" maxlength="140">
+                            placeholder="Misal: Daun renyah & pertumbuhan cepat" maxlength="140">
                     </div>
 
                     <div class="preset-form-group-title mb-2">
@@ -628,16 +616,6 @@
                             <label for="inputPresetMaxTds" class="preset-form-label">Nutrisi Maks (ppm)</label>
                             <input type="number" id="inputPresetMaxTds" class="form-control custom-th-input"
                                 step="10" min="50" max="5000" inputmode="numeric" value="900" required>
-                        </div>
-                        <div>
-                            <label for="inputPresetMinTemp" class="preset-form-label">Suhu Min (°C)</label>
-                            <input type="number" id="inputPresetMinTemp" class="form-control custom-th-input"
-                                step="0.5" min="5" max="50" inputmode="decimal" value="18.0" required>
-                        </div>
-                        <div>
-                            <label for="inputPresetMaxTemp" class="preset-form-label">Suhu Maks (°C)</label>
-                            <input type="number" id="inputPresetMaxTemp" class="form-control custom-th-input"
-                                step="0.5" min="5" max="50" inputmode="decimal" value="28.0" required>
                         </div>
                         <div>
                             <label for="inputPresetMinMoisture" class="preset-form-label">Kelembaban Tanah Min (%)</label>

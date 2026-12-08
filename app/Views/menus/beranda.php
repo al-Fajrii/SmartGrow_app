@@ -8,8 +8,6 @@
         'max_ph'       => '6.50',
         'min_tds'      => 500,
         'max_tds'      => 800,
-        'min_temp'     => '18.0',
-        'max_temp'     => '28.0',
         'min_moisture' => 60,
         'max_moisture' => 80,
     ];
@@ -35,7 +33,7 @@
     $lightOn    = ! empty($ctrl['grow_light_on']);
     $autoActive = $pumpAuto || ! empty($ctrl['nutrient_doser_auto']) || ! empty($ctrl['ph_adjuster_auto']);
 
-    $equipParts = [$pumpAuto ? ($pumpActive ? 'Siram Auto (ON)' : 'Siram Auto (Siaga)') : ($pumpActive ? 'Pompa Menyala' : 'Pompa Mati')];
+    $equipParts = [$pumpAuto ? ($pumpActive ? 'Siram Auto (ON)' : 'Siram Auto (Siaga)') : 'Pompa Manual'];
     if ($lightAuto) {
         $equipParts[] = 'Lampu Terjadwal';
     } elseif ($lightOn) {
@@ -113,7 +111,7 @@
                     <?= esc($curPreset['name']) ?>
                 </div>
                 <div class="forest-guide-note" id="activePresetGuide">
-                    <?= esc($curPreset['guide'] ?? 'Perawatan otomatis nutrisi, pH, dan suhu air hidroponik') ?>
+                    <?= esc($curPreset['guide'] ?? 'Perawatan otomatis nutrisi, pH, dan kelembaban tanah') ?>
                 </div>
             </div>
             <button type="button" onclick="switchScreen('screen-control')" class="btn-hero-action flex-shrink-0">
@@ -162,29 +160,9 @@
                     style="width: <?= esc($gr['progress_pct']) ?>%;"></div>
             </div>
         </div>
-
-        <!-- 4 Kotak Target Ideal Tanaman Sesuai Fase Umur -->
-        <div class="threshold-db-grid threshold-db-grid-4">
-            <div class="threshold-db-cell">
-                <small>Target pH</small>
-                <strong id="heroCellPh"><?= esc($th['min_ph']) ?>–<?= esc($th['max_ph']) ?></strong>
-            </div>
-            <div class="threshold-db-cell">
-                <small>Target Nutrisi</small>
-                <strong id="heroCellTds"><?= esc($th['min_tds']) ?>–<?= esc($th['max_tds']) ?> ppm</strong>
-            </div>
-            <div class="threshold-db-cell">
-                <small>Suhu Ideal</small>
-                <strong id="heroCellTemp"><?= esc($th['min_temp']) ?>–<?= esc($th['max_temp']) ?>°C</strong>
-            </div>
-            <div class="threshold-db-cell">
-                <small>Kelembaban Tanah</small>
-                <strong id="heroCellMoisture"><?= esc($th['min_moisture'] ?? 60) ?>–<?= esc($th['max_moisture'] ?? 80) ?>%</strong>
-            </div>
-        </div>
     </div>
 
-    <!-- KARTU KONDISI AIR & TANAH (5 SENSOR) -->
+    <!-- KARTU KONDISI AIR & TANAH (2x2) -->
     <div class="section-heading">
         <span class="text-truncate"><i class="bi bi-droplet-fill me-1 text-success"></i>KONDISI AIR &amp; TANAH SAAT INI</span>
     </div>
@@ -236,32 +214,7 @@
             </div>
         </div>
 
-        <!-- Kartu 3: SUHU AIR -->
-        <div class="card telemetry-card border-0 tone-card-<?= esc($temp_tone ?? 'success') ?>" id="cardBoxTemp">
-            <div class="telemetry-card-top">
-                <span class="telemetry-icon-wrap">
-                    <i class="bi bi-thermometer-half"></i>
-                </span>
-                <span class="threshold-target-pill" id="rangeTemp">
-                    <?= esc($th['min_temp']) ?>–<?= esc($th['max_temp']) ?>°C
-                </span>
-            </div>
-            <div class="telemetry-card-mid">
-                <div class="telemetry-label">SUHU AIR</div>
-                <div class="telemetry-value">
-                    <span id="valTemp"><?= esc($temp_formatted ?? '0.00') ?></span><small
-                        class="telemetry-unit">°C</small>
-                </div>
-            </div>
-            <div class="telemetry-card-foot">
-                <span class="telemetry-status" id="badgeTemp">
-                    <i class="bi <?= esc($temp_icon ?? 'bi-shield-check') ?> flex-shrink-0" id="iconTemp"></i>
-                    <span class="text-truncate" id="textTemp"><?= esc($temp_status ?? 'Sejuk Normal') ?></span>
-                </span>
-            </div>
-        </div>
-
-        <!-- Kartu 4: KELEMBABAN TANAH (%) -->
+        <!-- Kartu 3: KELEMBABAN TANAH (%) -->
         <div class="card telemetry-card border-0 tone-card-<?= esc($moisture_tone ?? 'success') ?>" id="cardBoxMoisture">
             <div class="telemetry-card-top">
                 <span class="telemetry-icon-wrap">
@@ -285,8 +238,8 @@
             </div>
         </div>
 
-        <!-- Kartu 5: ISI TANGKI AIR (Full-width simetris di layar mobile) -->
-        <div class="card telemetry-card telemetry-card-span border-0 tone-card-<?= esc($water_tone ?? 'success') ?>" id="cardBoxWater">
+        <!-- Kartu 4: ISI TANGKI AIR -->
+        <div class="card telemetry-card border-0 tone-card-<?= esc($water_tone ?? 'success') ?>" id="cardBoxWater">
             <div class="telemetry-card-top">
                 <span class="telemetry-icon-wrap">
                     <i class="bi bi-droplet-half"></i>

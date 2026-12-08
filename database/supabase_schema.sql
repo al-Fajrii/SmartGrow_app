@@ -18,7 +18,7 @@ create table if not exists public.sensor_logs (
   device_id text not null references public.devices(device_id) on delete cascade,
   ph_value numeric(4,2) not null check (ph_value >= 0 and ph_value <= 14),
   tds_value integer not null check (tds_value >= 0 and tds_value <= 5000),
-  temperature numeric(5,2) not null check (temperature >= -10 and temperature <= 60),
+  temperature numeric(5,2) not null default 25.00 check (temperature >= -10 and temperature <= 60),
   water_level text not null default 'Safe' check (water_level in ('Safe', 'Low', 'Empty')),
   created_at timestamptz not null default now()
 );

@@ -21,10 +21,10 @@ flowchart LR
 
 ## Fitur Utama
 
-1. **Pemantauan Real-Time 5 Parameter Air & Tanah**  
-   Memantau keasaman **pH Air**, kepekatan nutrisi **TDS (ppm)**, **Suhu Air (°C)**, **Kelembaban Tanah (%)**, dan **Level Air Tandon** (`Safe`, `Low`, `Empty`) secara langsung.
+1. **Pemantauan Real-Time 4 Parameter Air & Tanah**  
+   Memantau keasaman **pH Air**, kepekatan nutrisi **TDS (ppm)**, **Kelembaban Tanah (%)**, dan **Level Air Tandon** (`Safe`, `Low`, `Empty`) secara langsung.
 2. **Grafik & Riwayat Dual-Rentang (24 Jam & 1 Bulan)**  
-   Visualisasi grafik interaktif 3 mode (*pH & Suhu*, *Nutrisi*, *Kelembaban Tanah %*) untuk tren **24 Jam Terakhir** serta rekapitulasi rata-rata harian **1 Bulan (30 Hari)**.
+   Visualisasi grafik interaktif 3 mode (*pH*, *Nutrisi*, *Kelembaban Tanah %*) untuk tren **24 Jam Terakhir** serta rekapitulasi rata-rata harian **1 Bulan (30 Hari)**.
 3. **Katalog Preset Riset Mendalam & CRUD Preset Kustom + Fase HST**  
    Memisahkan rekomendasi preset teruji riset (**Selada**, **Pakcoy**, **Stroberi**) yang terkunci standar ilmiah dari **Preset Kustom Pengguna** (Tambah, Pilih, Edit, Hapus), lengkap dengan target kelembaban tanah, kalender *Hari Setelah Tanam (HST)*, hitung mundur panen, dan kurva TDS 3 fase otomatis (*Bibit → Remaja → Dewasa*).
 4. **Kontrol Aktuator, Penyiraman Otomatis & Perawatan**
@@ -126,8 +126,7 @@ Template kode mikrokontroler tersedia pada [`firmware/esp32_smartgrow/esp32_smar
 |--------------------------|-----------|-------------------------|
 | Sensor Kelembaban Tanah Kapasitif (v1.2 / v2.0) | `GPIO 32` | Wajib jalur **ADC1** (aman Wi-Fi & tahan korosi) |
 | Sensor pH Analog (PH-4502C / Gravity pH) | `GPIO 34` | Wajib jalur **ADC1** (aman saat Wi-Fi aktif) |
-| Sensor Nutrisi Analog (Gravity TDS v1.0) | `GPIO 35` | Wajib jalur **ADC1** + kompensasi suhu otomatis |
-| Sensor Suhu Air Waterproof (DS18B20) | `GPIO 4` | Pasang resistor *pull-up* `4.7 kΩ` antara DATA & `3.3V` |
+| Sensor Nutrisi Analog (Gravity TDS v1.0) | `GPIO 35` | Wajib jalur **ADC1** |
 | Float Switch Atas (*Water Low*) | `GPIO 18` | Hubungkan ke `GND` (menggunakan `INPUT_PULLUP` internal) |
 | Float Switch Dasar (*Water Empty*) | `GPIO 19` | Hubungkan ke `GND` (memicu *auto-cutoff* pompa saat habis) |
 | Relay Ch 1 — Pompa Penyiraman & Sirkulasi Air | `GPIO 26` | Mode AUTO (histeresis kelembaban tanah) & sakelar MANUAL |
@@ -137,12 +136,9 @@ Template kode mikrokontroler tersedia pada [`firmware/esp32_smartgrow/esp32_smar
 
 ### Langkah Upload ke ESP32
 1. Buka Arduino IDE, pastikan board **ESP32 by Espressif Systems** sudah terpasang.
-2. Install library berikut melalui *Library Manager*:
-   - `ArduinoJson` (v7.x oleh Benoit Blanchon)
-   - `OneWire` (oleh Paul Stoffregen)
-   - `DallasTemperature` (oleh Miles Burton)
+2. Install library **`ArduinoJson`** (v7.x oleh Benoit Blanchon) melalui *Library Manager*.
 3. Salin file [`firmware/esp32_smartgrow/secrets.example.h`](firmware/esp32_smartgrow/secrets.example.h) menjadi `firmware/esp32_smartgrow/secrets.h`, lalu isi SSID Wi-Fi, URL/Key Supabase, dan `DEVICE_TOKEN` (file `secrets.h` otomatis di-ignore oleh Git).
-4. Sesuaikan konstanta kalibrasi `PH7_VOLTAGE`, `PH_VOLT_PER_UNIT`, `TDS_CALIBRATION_FACTOR`, dan tipe modul relay `RELAY_ACTIVE_LOW` sesuai komponen fisik yang dirakit, lalu unggah ke ESP32.
+4. Sesuaikan konstanta kalibrasi `PH7_VOLTAGE`, `PH_VOLT_PER_UNIT`, `TDS_CALIBRATION_FACTOR`, `SOIL_ADC_AIR_DRY`, `SOIL_ADC_WATER_WET`, dan tipe modul relay `RELAY_ACTIVE_LOW` sesuai komponen fisik yang dirakit, lalu unggah ke ESP32.
 
 ---
 

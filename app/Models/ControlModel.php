@@ -335,16 +335,17 @@ class ControlModel extends Model
 
         if (array_key_exists('pump_auto', $changes)) {
             $pumpAuto = $this->toBool($changes['pump_auto'], true);
-        } elseif (array_key_exists('pump_on', $changes)) {
-            // Menggeser sakelar pompa secara manual otomatis mengalihkan pompa ke mode Manual
-            $pumpAuto = false;
         } else {
             $pumpAuto = (bool) $current->pump_auto;
         }
 
+        $effectivePumpOn = $pumpAuto
+            ? (array_key_exists('pump_on', $changes) ? $this->toBool($changes['pump_on']) : (bool) $current->pump_on)
+            : false;
+
         $payload = [
             'device_id'                => $deviceId,
-            'pump_on'                  => array_key_exists('pump_on', $changes) ? $this->toBool($changes['pump_on']) : $current->pump_on,
+            'pump_on'                  => $effectivePumpOn,
             'pump_auto'                => $pumpAuto,
             'grow_light_on'            => $effectiveLight,
             'grow_light_auto'          => $lightAuto,

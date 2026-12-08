@@ -298,26 +298,6 @@ class Home extends BaseController
             $tds_icon   = 'bi-check-circle-fill';
         }
 
-        // Evaluasi status Suhu Air
-        if (! $has_data || $temperature <= 0) {
-            $temp_status = 'Menunggu Data';
-            $temp_tone   = 'secondary';
-            $temp_icon   = 'bi-hourglass-split';
-        } elseif ($temperature < $min_temp) {
-            $temp_status = 'Terlalu Dingin';
-            $temp_tone   = 'warning';
-            $temp_icon   = 'bi-snow';
-        } elseif ($temperature > $max_temp) {
-            $temp_status = 'Terlalu Panas';
-            $temp_tone   = 'danger';
-            $temp_icon   = 'bi-thermometer-high';
-            $alerts[]    = 'Suhu air terlalu panas (' . number_format($temperature, 1) . '°C)';
-        } else {
-            $temp_status = 'Sejuk Normal';
-            $temp_tone   = 'success';
-            $temp_icon   = 'bi-shield-check';
-        }
-
         // Evaluasi status Kelembaban Tanah (0–100%)
         if (! $has_data) {
             $moisture_status = 'Menunggu Data';
@@ -418,14 +398,9 @@ class Home extends BaseController
             'ph_tone'           => $ph_tone,
             'ph_icon'           => $ph_icon,
             'tds_value'         => $tds_value,
-            'tds_status'        => $tds_status,
-            'tds_tone'          => $tds_tone,
-            'tds_icon'          => $tds_icon,
-            'temperature'       => $temperature,
-            'temp_formatted'    => $has_data ? number_format($temperature, 2, '.', '') : '0.00',
-            'temp_status'        => $temp_status,
-            'temp_tone'          => $temp_tone,
-            'temp_icon'          => $temp_icon,
+            'tds_status'         => $tds_status,
+            'tds_tone'           => $tds_tone,
+            'tds_icon'           => $tds_icon,
             'soil_moisture'      => $soil_moisture,
             'moisture_formatted' => $has_data ? number_format($soil_moisture, 0, '.', '') : '0',
             'moisture_status'    => $moisture_status,
@@ -477,14 +452,14 @@ class Home extends BaseController
 
         $ph       = isset($payload['ph_value']) ? (float) $payload['ph_value'] : null;
         $tds      = isset($payload['tds_value']) ? (int) $payload['tds_value'] : null;
-        $temp     = isset($payload['temperature']) ? (float) $payload['temperature'] : null;
+        $temp     = isset($payload['temperature']) ? (float) $payload['temperature'] : 25.0;
         $moisture = isset($payload['soil_moisture']) ? (float) $payload['soil_moisture'] : 68.0;
         $wl       = trim((string) ($payload['water_level'] ?? 'Safe'));
 
-        if ($ph === null || $tds === null || $temp === null) {
+        if ($ph === null || $tds === null) {
             return $this->response->setStatusCode(400)->setJSON([
                 'success' => false,
-                'message' => 'Parameter ph_value, tds_value, dan temperature wajib dikirim.',
+                'message' => 'Parameter ph_value dan tds_value wajib dikirim.',
             ]);
         }
 

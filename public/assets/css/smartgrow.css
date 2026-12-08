@@ -469,11 +469,6 @@ button:focus:not(:focus-visible),
     min-width: 0;
 }
 
-.telemetry-card-span {
-    grid-column: 1 / -1;
-    min-height: 118px;
-}
-
 .tone-card-success {
     --card-accent: var(--tp-green);
     --card-soft: var(--tp-green-soft);
@@ -809,13 +804,6 @@ button:focus:not(:focus-visible),
     color: #ffffff;
     border-color: var(--tp-green);
     box-shadow: 0 4px 12px rgba(24, 134, 85, 0.24);
-}
-
-.btn-auto-mode.btn-auto-compact {
-    min-width: 78px;
-    height: 32px;
-    padding: 0 0.68rem;
-    font-size: 0.7rem;
 }
 
 /* Baris Lampu Tanam (AUTO / MANUAL + Jadwal Mulai Menyala & Istirahat di Paling Bawah) */
@@ -1517,16 +1505,12 @@ button:focus:not(:focus-visible),
     transform: scale(0.96);
 }
 
-/* Grid 3 / 4 Kolom Presisi di dalam Forest Summary Bar */
+/* Grid 3 Kolom Presisi di dalam Forest Summary Bar */
 .threshold-db-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 0.45rem;
     margin-top: 0.65rem;
-}
-
-.threshold-db-grid.threshold-db-grid-4 {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .threshold-db-cell {
@@ -1900,10 +1884,6 @@ button:focus:not(:focus-visible),
         gap: 0.85rem;
     }
 
-    .threshold-db-grid.threshold-db-grid-4 {
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-    }
-
     .pwa-bottom-nav {
         max-width: 520px;
         bottom: 16px;
@@ -1990,17 +1970,8 @@ button:focus:not(:focus-visible),
         padding: 1.1rem 1.75rem;
     }
 
-    .telemetry-grid {
-        grid-template-columns: repeat(5, minmax(0, 1fr));
-    }
-
     .telemetry-card {
         padding: 1.15rem;
-        min-height: 150px;
-    }
-
-    .telemetry-card-span {
-        grid-column: auto;
         min-height: 150px;
     }
 
